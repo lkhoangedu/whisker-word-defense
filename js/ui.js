@@ -1055,12 +1055,7 @@ $('wBook').onclick = () => { Audio2.sfx('tap'); openBook(); };
 $('tBook').onclick = () => { Audio2.init(); Audio2.sfx('tap'); openBook(); };
 $('wBack').onclick = () => { Audio2.sfx('tap'); showTitle(); };
 $('tSound').onclick = () => { Audio2.init(); SAVE.music = SAVE.sfx = !(SAVE.music && SAVE.sfx); persist(); Audio2.setOpts({ sfx: SAVE.sfx, music: SAVE.music }); $('tSound').textContent = SAVE.sfx ? '🔊' : '🔇'; if (SAVE.music) Audio2.play('menu'); };
-/* testers: tap the logo five times to open every island, cat and skill */
-let logoTaps = 0, logoT = 0;
-$('tLogo').onclick = () => {
-  const now = performance.now(); logoTaps = now - logoT < 900 ? logoTaps + 1 : 1; logoT = now;
-  if (logoTaps >= 5) { logoTaps = 0; SAVE.dev = !SAVE.dev; persist(); Audio2.init(); Audio2.sfx(SAVE.dev ? 'unlock' : 'close'); if (SAVE.dev && !SAVE.devGems) { SAVE.devGems = 1; addGems(3000); } UI.toast(SAVE.dev ? 'Tester mode ON' : 'Tester mode off', SAVE.dev ? 'Everything is unlocked, with 💎 to test the Shop' : 'Back to your own progress', 'star'); }
-};
+/* (the 5-tap tester mode was removed on 28 Nov 2026; the robot tools still set SAVE.dev in their own saves) */
 
 /* age gate (neutral): it only decides which kind of ads are shown */
 (function setupAge() {

@@ -70,6 +70,7 @@
     showPrivacy: () => AdMob.showPrivacyOptionsForm().catch(() => {}),
   };
   document.addEventListener('DOMContentLoaded', () => {
+    try { if (SAVE.dev) { SAVE.dev = false; persist(); } } catch (e) {}   // no tester unlocks in the store apps
     const b = document.getElementById('tAdc'); if (b) b.onclick = () => window.NativeAds.showPrivacy();
   });
   // a returning EU player can change their choice before the next ad: check quietly once at start-up (adults only)

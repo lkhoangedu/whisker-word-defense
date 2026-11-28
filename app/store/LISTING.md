@@ -113,7 +113,7 @@ Whisker Word Defense is an educational game for learning English vocabulary and 
 HOW TO TRY IT
 1. Tap Play and choose a birth year (this only decides which kind of ads may be shown; everyone can play).
 2. The first stage is a guided tutorial: Grandma Mochi shows where to tap. Place cats on the round spots, then answer the English question when a skill asks for one.
-3. After the tutorial, the sea map opens. Tip: tapping the title logo 5 times switches on a tester mode that unlocks every island and gives diamonds for the shop.
+3. After the tutorial, the sea map opens.
 
 ADS
 Rewarded video only (Google AdMob), always started by the player for an in-game reward, never in the first stage and never during play. The app does not request tracking permission and does not use the advertising identifier. If the birth year shows a player under 13, ad requests are marked child-directed and under the age of consent, non-personalised, with a maximum ad content rating of G.
