@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Whisker Word</string>
+    <string name="title_activity_main">Whisker Word</string>
+    <string name="package_name">dev.tangerinenails.whiskerword</string>
+    <string name="custom_url_scheme">dev.tangerinenails.whiskerword</string>
+    <!-- AdMob app ID: Google's demo app ID until the real one is set (PUBLISHING.md, "Ads") -->
+    <string name="admob_app_id">ca-app-pub-3940256099942544~3347511713</string>
+    <color name="game_background">#2b2440</color>
+</resources>

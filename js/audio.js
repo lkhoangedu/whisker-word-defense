@@ -156,5 +156,8 @@ const Audio2 = (() => {
     try { SFX[name](); } catch (e) {}
   }
 
-  return { init, sfx, play, stop, stinger, setOpts, get ready() { return !!ctx; } };
+  /* the phone apps go quiet while the game is in the background or an ad video plays */
+  function pause() { if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {}); }
+  function resume() { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }
+  return { init, sfx, play, stop, stinger, setOpts, pause, resume, get ready() { return !!ctx; } };
 })();

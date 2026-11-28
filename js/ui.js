@@ -413,11 +413,26 @@ function speak(text) {
   } catch (e) {}
 }
 
-/* ---------- ads (demo) ---------- */
-function showAd(reward, cb) {
-  $('adR').textContent = 'Reward: ' + reward; $('ad').hidden = false; overlays.add('ad');
-  let n = 3; $('adN').textContent = n;
+/* ---------- ads ----------
+   In the phone apps (app/native/native.js) a real rewarded video from Google AdMob plays. On the website, or when the
+   phone has no video to show (offline, none available), a short card plays and the reward is still given. */
+function adCard(head, secs, reward, cb) {
+  $('adH').textContent = head; $('adR').textContent = 'Reward: ' + reward; $('ad').hidden = false; overlays.add('ad');
+  let n = secs; $('adN').textContent = n; $('adN').hidden = false;
   const t = setInterval(() => { n--; $('adN').textContent = n; if (n <= 0) { clearInterval(t); $('ad').hidden = true; overlays.delete('ad'); Audio2.sfx('bigcoin'); cb(); } }, 1000);
+}
+function showAd(reward, cb) {
+  if (overlays.has('ad')) return;
+  const N = window.NativeAds;
+  if (!N || !N.on) { adCard('Ad playing (demo)', 3, reward, cb); return; }
+  $('adH').textContent = 'Loading video…'; $('adR').textContent = 'Reward: ' + reward; $('adN').hidden = true; $('ad').hidden = false; overlays.add('ad');
+  Audio2.pause();
+  N.rewarded().then(r => r, () => null).then(r => {
+    Audio2.resume(); $('ad').hidden = true; overlays.delete('ad');
+    if (r === true) { Audio2.sfx('bigcoin'); cb(); }
+    else if (r === null) adCard('No video right now', 3, reward, cb);
+    else UI.toast('No reward this time', 'Watch the video to the end', 'star');
+  });
 }
 
 /* ---------- ring menu & info ---------- */
@@ -840,7 +855,7 @@ function soundToggles() {
 function openPause() {
   const ii = B.ii, s = B.lv;
   showCard({ emoji: '😺', tag: 'PAUSED', title: 'Cat nap break', line: 'Music · Sounds · Voice', toggles: soundToggles(),
-    buttons: [{ label: 'Resume', cls: 'green' }, { label: 'Restart', cls: 'plain', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }] });
+    buttons: [{ label: 'Resume', cls: 'green' }, { label: 'Restart', cls: 'plain', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }, ...(window.NativeAds && NativeAds.privacyNeeded() ? [{ label: 'Ad choices', cls: 'plain', fn: () => NativeAds.showPrivacy() }] : [])] });
 }
 
 /* ---------- screens ---------- */
