@@ -7,11 +7,12 @@ const SIM = { on: false, acc: 0.8 };
 let B = null;
 
 /* ---------- setup ---------- */
-function computeFlags(paths) {
+/* a flag stands where its road comes into view (top and bottom: the part of the map on screen, see fitView) */
+function computeFlags(paths, top = 0, bottom = WORLD_H) {
   const out = [];
   paths.forEach((P, pi) => {
     let d = 0, p = pathPos(P, 0);
-    while (d < P.len && (p.x < 60 || p.y < 70 || p.x > 1220 || p.y > 660)) { d += 8; p = pathPos(P, d); }
+    while (d < P.len && (p.x < 60 || p.y < top + 70 || p.x > 1220 || p.y > bottom - 60)) { d += 8; p = pathPos(P, d); }
     p = pathPos(P, d + 10);
     if (!out.some(o => dist(o.x, o.y, p.x, p.y) < 60)) out.push({ x: p.x, y: p.y, pi, dx: p.dx, dy: p.dy });
   });
@@ -60,11 +61,17 @@ function newBattle(ii, s, team) {
   const paths = S.paths.map(buildPath), covers = (S.covers || []).map(mkCover);
   const pads = S.pads.map(([x, y], i) => {
     let best = null, bp = 0;
-    paths.forEach((P, pi) => { const n = nearestOnPath(P, x, y); if (!best || n.dist < best.dist) { best = n; bp = pi; } });
+    const [bx, by] = S.basePads[i];        // kittens rally where they did before the painted spot moved
+    paths.forEach((P, pi) => { const n = nearestOnPath(P, bx, by); if (!best || n.dist < best.dist) { best = n; bp = pi; } });
     const o = openSpot(paths[bp], best.d, covers);
-    return { i, x, y, cat: null, locked: false, tier: 1, rally: { x: o.x, y: o.y, d: o.d, pi: bp } };
+    // reach floor: from any spot, a cat's head always reaches 25 px past the nearest road's middle
+    const head = Math.min(...paths.map(P => nearestOnPath(P, x, y - 30).dist));
+    return { i, x, y, cat: null, locked: false, tier: 1, reach: Math.round(head + 25), rally: { x: o.x, y: o.y, d: o.d, pi: bp } };
   });
-  setupPads(pads, paths, ii === 0 && s === 0);
+  // which spots start free (and their price tier) is decided on the layout's own spots, so moving a painted spot never changes the economy
+  const base = S.basePads.map(([x, y], i) => ({ i, x, y }));
+  setupPads(base, paths, ii === 0 && s === 0);
+  pads.forEach((p, i) => { p.cov = base[i].cov; p.score = base[i].score; p.tier = base[i].tier; p.locked = base[i].locked; });
   const tunnels = S.tunnels.map(([a, b]) => {
     const ent = [], ex = [];
     paths.forEach((P, pi) => {
@@ -227,6 +234,7 @@ function catStats(c) {
   if (c.weakT > 0) dmg *= 0.5;
   dmg *= 1 + UP.per.pow * upLv(c.type, 'pow'); rate /= 1 + UP.per.spd * upLv(c.type, 'spd'); range *= 1 + UP.per.rng * upLv(c.type, 'rng');
   if (hasSp(c.type)) { if (c.type === 'archer' || c.type === 'ninja') crit = 0.15; if (c.type === 'astro' || c.type === 'dragon') dmg *= 1.2; if (c.type === 'rock') range *= 1.2; }
+  if (D.range && c.pad && c.pad.reach > range) range = c.pad.reach;
   if (c.cheer) { speedMul *= 1 + c.cheer.buff; crit = Math.max(crit, c.cheer.crit); dmgMul = c.cheer.dmg; }
   if (B.buffT > 0) speedMul *= 1.6;
   if (B.g.catSlowT > 0) speedMul *= B.g.catSlowF;

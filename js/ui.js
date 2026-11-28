@@ -160,11 +160,11 @@ const UI = {
     showCard({ img: f.def.img, tag: f.boss ? 'BOSS!' : 'MID-BOSS!', tagCls: 'boss', title: f.def.name, line: f.def.line, buttons: [{ label: 'Bring it on!', cls: '' }] });
   },
   bossShield(f) {
-    const ask = () => askWord({ title: 'Break the shield!', icon: 'bolt', good: 'Shield shattered!' }, right => {
+    const ask = () => askWord({ title: 'Break the shield!', icon: 'bolt', sub: seenN('hint:shieldQ') <= 3 ? MOCHI.shieldSub : '', good: 'Shield shattered!' }, right => {
       if (!B || f.dead) return;
       if (right) breakShield(f, true); else { f.shieldBreakAt = B.t + 6; punish(); }
     });
-    if (SIM.on) ask(); else setTimeout(ask, 500);
+    if (SIM.on) ask(); else { bumpSeen('hint:shieldQ'); setTimeout(ask, 500); }
   },
   mastery(c) {
     const D = CATS[c.type];
@@ -342,6 +342,9 @@ function askWord(ctx, cb) {
   $('wIcon').src = 'img/' + (ctx.icon || 'star') + '.webp';
   $('wTitle').textContent = ctx.title;
   $('wSub').textContent = ctx.sub || '';
+  const tip = SIM.on ? null : wordTip(ctx);
+  $('wTip').hidden = !tip; if (tip) $('wTipT').textContent = tip;
+  $('wTime').hidden = !!ctx.untimed;
   $('wCefr').textContent = q.cefr;
   $('wPic').textContent = q.pic || ''; $('wPic').hidden = !q.pic;
   const parts = q.q.split('___');
@@ -382,21 +385,27 @@ function askWord(ctx, cb) {
   $('word').hidden = false; overlays.add('word');
   if (B) B.slow = 0.06;
   Audio2.sfx('pop');
-  startQTimer(() => answer(null, null));
+  if (!ctx.untimed) startQTimer(() => answer(null, null), QTIME[q.cefr] || 15);
 }
-/* every question has 10 seconds; running out counts as a wrong answer */
-const QTIME = 10;
+/* Mochi's tip on the question card, for the first questions only: what to tap, then the timer, then the listen button */
+function wordTip(ctx) {
+  const k = ctx.tip ? null : seenN('tip:gap') < 1 ? 'gap' : !ctx.untimed && seenN('tip:time') < 2 ? 'time' : seenN('tip:say') < 1 && seenN('tip:time') >= 2 ? 'say' : null;
+  if (k) bumpSeen('tip:' + k);
+  return ctx.tip || (k && MOCHI['tip' + k[0].toUpperCase() + k.slice(1)]) || null;
+}
+/* a question has 15 seconds at A1, one more for each level up to 20 at C2; running out counts as a wrong answer */
+const QTIME = { A1: 15, A2: 16, B1: 17, B2: 18, C1: 19, C2: 20 };
 let qTimer = 0;
 function stopQTimer() { if (qTimer) cancelAnimationFrame(qTimer); qTimer = 0; $('wTime').classList.remove('run', 'low'); }
-function startQTimer(onOut) {
+function startQTimer(onOut, secs) {
   stopQTimer();
-  let left = QTIME, last = performance.now(), shown = -1;
+  let left = secs, last = performance.now(), shown = -1;
   const bar = $('wBar'), num = $('wSec'), box = $('wTime');
-  box.classList.add('run'); bar.style.transform = 'scaleX(1)'; num.textContent = QTIME;
+  box.classList.add('run'); bar.style.transform = 'scaleX(1)'; num.textContent = secs;
   const tick = now => {
     left -= Math.min(0.25, (now - last) / 1000); last = now;   // a hidden tab stops the clock
     const n = Math.max(0, Math.ceil(left));
-    bar.style.transform = `scaleX(${Math.max(0, left / QTIME)})`;
+    bar.style.transform = `scaleX(${Math.max(0, left / secs)})`;
     if (n !== shown) { shown = n; num.textContent = n; if (n <= 3) { box.classList.add('low'); if (n > 0) Audio2.sfx('tap'); } }
     if (left <= 0) { qTimer = 0; onOut(); return; }
     qTimer = requestAnimationFrame(tick);
@@ -413,11 +422,26 @@ function speak(text) {
   } catch (e) {}
 }
 
-/* ---------- ads (demo) ---------- */
-function showAd(reward, cb) {
-  $('adR').textContent = 'Reward: ' + reward; $('ad').hidden = false; overlays.add('ad');
-  let n = 3; $('adN').textContent = n;
+/* ---------- ads ----------
+   In the phone apps (app/native/native.js) a real rewarded video from Google AdMob plays. On the website, or when the
+   phone has no video to show (offline, none available), a short card plays and the reward is still given. */
+function adCard(head, secs, reward, cb) {
+  $('adH').textContent = head; $('adR').textContent = 'Reward: ' + reward; $('ad').hidden = false; overlays.add('ad');
+  let n = secs; $('adN').textContent = n; $('adN').hidden = false;
   const t = setInterval(() => { n--; $('adN').textContent = n; if (n <= 0) { clearInterval(t); $('ad').hidden = true; overlays.delete('ad'); Audio2.sfx('bigcoin'); cb(); } }, 1000);
+}
+function showAd(reward, cb) {
+  if (overlays.has('ad')) return;
+  const N = window.NativeAds;
+  if (!N || !N.on) { adCard('Ad playing (demo)', 3, reward, cb); return; }
+  $('adH').textContent = 'Loading video…'; $('adR').textContent = 'Reward: ' + reward; $('adN').hidden = true; $('ad').hidden = false; overlays.add('ad');
+  Audio2.pause();
+  N.rewarded().then(r => r, () => null).then(r => {
+    Audio2.resume(); $('ad').hidden = true; overlays.delete('ad');
+    if (r === true) { Audio2.sfx('bigcoin'); cb(); }
+    else if (r === null) adCard('No video right now', 3, reward, cb);
+    else UI.toast('No reward this time', 'Watch the video to the end', 'star');
+  });
 }
 
 /* ---------- ring menu & info ---------- */
@@ -497,7 +521,7 @@ function pickBuild(t, b) {
   }
   UI.ring.sel = t; Audio2.sfx('tap');
   [...$('ring').children].forEach(x => x.classList.toggle('sel', x === b));
-  UI.preview = t === 'guard' ? reachView(pad, null) : t === 'bell' ? null : { x: pad.x, y: pad.y, r: D.range, color: 'rgba(255,255,255,0.13)' };
+  UI.preview = t === 'guard' ? reachView(pad, null) : t === 'bell' ? null : { x: pad.x, y: pad.y, r: Math.max(D.range, pad.reach || 0), color: 'rgba(255,255,255,0.13)' };
   showInfo(t, 0, null);
   UI.onEvent('select:' + t, {});
 }
@@ -561,7 +585,9 @@ function showHeroInfo() {
 /* ---------- tutorial (Whisker Home, stage 1) ----------
    Driven by the state of the game, not by a script of events: every frame the current lesson looks at the board to decide
    whether it is already done and what to point at. A player who is faster than the mentor just skips ahead. */
-const TUT = { active: false, steps: [], i: 0, t: 0, key: null, lastPad: null, lastCat: null, merged: false, dragPads: null };
+const TUT = { active: false, name: '', steps: [], i: 0, t: 0, key: null, entered: -1, lastPad: null, lastCat: null, merged: false, asked: null, dragPads: null, spot: null, slow: 1 };
+const padSpot = i => () => { const p = B.pads[i]; return p ? [[p.x, p.y - 14, 82]] : null; };
+const flagSpot = () => B.flags.map(f => [f.x, f.y - 6 - 34 * flagK(), 72]);
 function tutL1() {
   const optScr = t => () => { const b = document.querySelector(`.ropt[data-t="${t}"]`); if (!b) return null; const c = rectCenter(b), px = UI.ring ? toScreen(UI.ring.pad.x, 0)[0] : c[0]; return [c[0], c[1], c[0] > px ? 'R' : 'L']; };
   const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
@@ -572,17 +598,17 @@ function tutL1() {
   const twins = () => B.cats.filter(c => c.type === 'archer' && c.rank === 0);
   const cleared = w => !!B.clearGiven[w] || B.w > w;
   const freePad = home => { const h = B.pads[home]; return h.cat ? B.pads.filter(q => !q.cat && !q.locked).sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y))[0] || null : h; };
-  const talk = (say, wait, at, pose, done) => ({ kind: 'talk', wait, done, view: () => ({ key: 'talk', say, at, pose }) });
+  const talk = (say, wait, at, pose, done) => ({ kind: 'talk', wait, done, view: () => ({ key: 'talk', say: typeof say === 'function' ? say() : say, at, pose }) });
   const free = w => ({ kind: 'free', done: () => cleared(w), view: () => ({ key: 'free' }) });
-  const flag = (w, say) => ({ kind: 'flag', done: () => B.w >= w, view: () => ({ key: 'flag', say, hand: flagScr }) });
+  const flag = (w, say) => ({ kind: 'flag', done: () => B.w >= w, view: () => ({ key: 'flag', say, hand: flagScr, spot: flagSpot }) });
   const buy = (type, home, intro, enough) => ({
     kind: 'buy', type, pad: () => freePad(home),
     done: () => enough() || !freePad(home),
     view() {
       const r = UI.ring && !UI.ring.cat ? UI.ring : null;
-      if (r) { const again = r.sel === type; return { key: 'opt:' + r.pad.i + ':' + again, say: again ? MOCHI.confirm : type === 'guard' ? MOCHI.pickGuard : MOCHI.pickArcher, hand: optScr(type), pad: r.pad.i }; }
+      if (r) { const again = r.sel === type; return { key: 'opt:' + r.pad.i + ':' + again, say: again ? MOCHI.confirm : type === 'guard' ? MOCHI.pickGuard : MOCHI.pickArcher, hand: optScr(type), pad: r.pad.i, spot: padSpot(r.pad.i) }; }
       const p = freePad(home);
-      return { key: 'pad:' + p.i, say: intro, pad: p.i, hand: () => toScreen(B.pads[p.i].x, B.pads[p.i].y - 10) };
+      return { key: 'pad:' + p.i, say: intro, pad: p.i, hand: () => toScreen(B.pads[p.i].x, B.pads[p.i].y - 10), spot: padSpot(p.i) };
     }
   });
   const merge = say => ({
@@ -590,11 +616,28 @@ function tutL1() {
     view() {
       const tw = twins(), lp = TUT.lastPad;
       const from = lp && tw.some(c => c.pad === lp) ? lp : tw[tw.length - 1].pad, to = tw.find(c => c.pad !== from).pad;
-      const at = () => toScreen(B.pads[to.i].x, B.pads[to.i].y - 34);
-      if (UI.drag) return { key: 'dragging', say, at, pad: UI.drag.cat.pad === to ? from.i : to.i, drag: [from.i, to.i], held: true };
-      return { key: 'drag:' + from.i + ':' + to.i, say, at, pad: to.i, drag: [from.i, to.i] };
+      const at = () => toScreen(B.pads[to.i].x, B.pads[to.i].y - 34), spot = () => [...padSpot(from.i)(), ...padSpot(to.i)()];
+      if (UI.drag) return { key: 'dragging', say, at, pad: UI.drag.cat.pad === to ? from.i : to.i, drag: [from.i, to.i], held: true, spot };
+      return { key: 'drag:' + from.i + ':' + to.i, say, at, pad: to.i, drag: [from.i, to.i], spot };
     }
   });
+  /* the first English question: no timer, coins for a right answer; a wrong answer gets one more try */
+  const ask = () => {
+    const st = {
+      kind: 'ask', done: () => TUT.asked === 'right' || TUT.tries >= 2 || B.w >= 2,
+      enter() {
+        askWord({ title: MOCHI.firstQ, icon: 'star', sub: 'Right: +25 coins', good: '+25 coins!', untimed: true }, right => {
+          if (!B) return;
+          TUT.asked = right ? 'right' : 'wrong'; TUT.tries++;
+          if (right) { addCoins(25, 640, 300); Audio2.sfx('ding'); }
+          else if (TUT.tries < 2) setTimeout(() => { if (B && tutStep() === st) { TUT.asked = null; TUT.key = null; UI.hush(); st.enter(); } }, 2600);
+          tutSync();
+        });
+      },
+      view: () => TUT.asked === 'wrong' ? { key: 'retry', say: MOCHI.askWrong, pose: 'worry' } : { key: 'ask' }
+    };
+    return st;
+  };
   return [
     talk(MOCHI.hello, 2.6, cafe, 'worry', () => B.cats.length > 0 || B.w >= 0 || !!UI.ring),
     buy('archer', 0, MOCHI.tapPad, () => count('archer') >= 1),
@@ -607,14 +650,33 @@ function tutL1() {
     buy('archer', 2, MOCHI.another, () => TUT.merged || twins().length >= 2),
     merge(MOCHI.drag),
     talk(MOCHI.merged, 3, lastCat, 'cheer', () => B.w >= 2),
+    talk(MOCHI.english, 2.6, null, 'cheer', () => B.w >= 2),
+    ask(),
+    talk(() => TUT.asked === 'wrong' ? MOCHI.askWrong2 : MOCHI.askRight, 2.8, null, 'cheer', () => B.w >= 2),
     flag(2, MOCHI.go)
   ];
 }
-function tutStart(steps) { Object.assign(TUT, { active: true, steps, i: 0, t: 0, key: null, merged: false, dragPads: null }); tutSync(); }
+/* the first game with a skill: time slows down while Mochi shows the button, the road and the question */
+function tutSkill(id) {
+  const D = SKILLS[id], sk = () => B.skills[id];
+  const btn = () => { const b = document.querySelector(`.spell[data-id="${id}"]`); if (!b) return null; const c = rectCenter(b); return [c[0], c[1] - b.offsetHeight * 0.2, 'L']; };
+  const front = () => B.foes.filter(f => !f.dead && f.x > 40 && f.x < WORLD_W - 40 && f.y > 40 && f.y < WORLD_H - 40).sort((a, b) => b.d / B.paths[b.pi].len - a.d / B.paths[a.pi].len)[0] || null;
+  const foeScr = () => { const f = front(); return f ? toScreen(f.x, f.y - 20) : null; };
+  const foeSpot = () => { const f = front(); return f ? [[f.x, f.y - 20, 130]] : null; };
+  return [
+    { kind: 'skill', id, slow: 0.15, done: () => sk().cd > 0, abort: () => B.state !== 'wave' || !B.foes.some(f => !f.dead),
+      view: () => UI.aim === id && D.aim ? { key: 'aim', say: MOCHI.skillAim, at: foeScr, hand: foeScr, spot: foeSpot } : { key: 'btn', say: D.name + ' ' + MOCHI.skillTap, at: btn, hand: btn, spot: foeSpot } },
+    { kind: 'wait', done: () => !wordOpen, view: () => ({ key: 'wait' }) },
+    { kind: 'talk', wait: 3, done: () => false, view: () => ({ key: 'talk', say: MOCHI.recharge, at: btn, pose: 'cheer' }) }
+  ];
+}
+function tutStart(steps, name = 'tut1') { Object.assign(TUT, { active: true, name, steps, i: 0, t: 0, key: null, entered: -1, merged: false, asked: null, tries: 0, dragPads: null, spot: null, slow: 1 }); tutSync(); }
 function tutStep() { return TUT.active ? TUT.steps[TUT.i] : null; }
+/* a lesson cut short (the round ended first) comes back another time */
+function tutStop() { TUT.active = false; TUT.key = null; TUT.dragPads = null; TUT.spot = null; TUT.slow = 1; UI.highlightPad = null; UI.unpoint(); UI.hush(); }
 function tutEnd() {
-  TUT.active = false; TUT.key = null; TUT.dragPads = null;
-  UI.highlightPad = null; UI.unpoint(); UI.hush(); SAVE.seen.tut1 = 1; persist();
+  TUT.active = false; TUT.key = null; TUT.dragPads = null; TUT.spot = null; TUT.slow = 1;
+  UI.highlightPad = null; UI.unpoint(); UI.hush(); SAVE.seen[TUT.name] = 1; persist();
 }
 /* move past every lesson the board already satisfies, then show the one that is left */
 function tutSync() {
@@ -622,12 +684,17 @@ function tutSync() {
   let s, moved = false;
   while ((s = TUT.steps[TUT.i]) && (s.done() || (s.kind === 'talk' && TUT.t >= s.wait))) { TUT.i++; TUT.t = 0; moved = true; }
   if (!s) { tutEnd(); return; }
-  if (moved && UI.ring && (s.kind === 'flag' || s.kind === 'merge' || (s.kind === 'buy' && UI.ring.cat))) closeRing();
+  if (s.abort && s.abort()) { tutStop(); return; }
+  if (moved && UI.ring && (s.kind === 'flag' || s.kind === 'merge' || s.kind === 'ask' || (s.kind === 'buy' && UI.ring.cat))) closeRing();
+  TUT.slow = s.slow || 1;
   if (s.kind === 'buy') { const need = CATS[s.type].cost - B.coins; if (need > 0) { addCoins(need, 640, 360); UI.toast('Gift from Mochi!', '+' + need + ' coins', 'coin'); } }
-  const v = s.view(), m = $('mentor');
+  if (TUT.entered !== TUT.i) { TUT.entered = TUT.i; if (s.enter) { UI.unpoint(); UI.hush(); UI.highlightPad = null; TUT.spot = null; TUT.key = null; s.enter(); if (!TUT.active || tutStep() !== s) return; } }
+  const v = s.view(), m = $('mentor'), key = TUT.i + ':' + v.key;
+  TUT.spot = v.spot || null;
+  if (wordOpen) { if (!m.hidden || UI.handFn || UI.handDrag) { UI.hush(); UI.unpoint(); UI.highlightPad = null; TUT.key = null; } return; }
   const lost = (v.say && m.hidden) || (!v.say && !m.hidden && s.kind !== 'free') || (v.hand && !UI.handFn) || (v.drag && !v.held && !UI.handDrag);
-  if (v.key === TUT.key && !lost) return;
-  TUT.key = v.key; TUT.dragPads = v.drag || null;
+  if (key === TUT.key && !lost) return;
+  TUT.key = key; TUT.dragPads = v.drag || null;
   UI.highlightPad = v.pad != null ? v.pad : null; UI.unpoint();
   if (v.say) UI.say(v.say, 0, v.at || v.hand || null, v.pose); else UI.hush();
   if (v.hand) UI.point(v.hand);
@@ -638,20 +705,31 @@ function tutEvent(name, data) {
   if (name === 'merge' && data) { TUT.lastCat = data.cat; TUT.merged = true; }
   tutSync();
 }
-function tutTick(dt) { if (TUT.active) { TUT.t += dt; tutSync(); } }
+/* her lines wait while a question card is open */
+function tutTick(dt) { if (TUT.active) { if (!wordOpen) TUT.t += dt; tutSync(); } }
 /* a tap during one of her lines cuts it short and counts for the lesson after it */
 function tutSkipTalk() { const s = tutStep(); if (s && s.kind === 'talk' && TUT.t > 0.25) { TUT.t = s.wait; tutSync(); } }
 function tutAllow(action, d = {}) {
   if (!TUT.active) return true;
   tutSkipTalk();
-  const s = tutStep(); if (!s || s.kind === 'free' || s.kind === 'talk') return true;
+  const s = tutStep(); if (!s || s.kind === 'free' || s.kind === 'talk' || s.kind === 'wait') return true;
   if (s.kind === 'buy') {
     if (action === 'pad') { const p = s.pad(); return !!p && d.pad.i === p.i; }
     return (action === 'select' || action === 'build') && d.type === s.type;
   }
   if (s.kind === 'flag') return action === 'flag';
   if (s.kind === 'merge') return action === 'drop' || (action === 'drag' && !!d.from && !!d.from.cat && d.from.cat.type === 'archer' && d.from.cat.rank === 0);
+  if (s.kind === 'skill') return action === 'skill' && d.id === s.id;
   return false;
+}
+/* starts the skill lesson once a skill is ready and a foe is in sight */
+function tutSkillCheck() {
+  if (SIM.on || TUT.active || SAVE.seen.tutSkill || B.tut || B.state !== 'wave' || wordOpen || overlays.size || UI.ring || UI.drag) return false;
+  const id = Object.keys(B.skills).find(k => B.skills[k].cd <= 0);
+  if (!id || !B.foes.some(f => !f.dead && f.x > 80 && f.x < WORLD_W - 80 && f.y > 60 && f.y < WORLD_H - 60)) return false;
+  setAim(null); endRally(); clearHint(); bumpSeen('hint:skill:' + id);
+  tutStart(tutSkill(id), 'tutSkill');
+  return true;
 }
 
 /* ---------- lessons that appear when they are useful: buying, merging, training, skills ---------- */
@@ -659,6 +737,7 @@ const HINT = { t: 0, gap: 4 };
 function hintTick(dt) {
   if (!B || SIM.on || TUT.active || overlays.size || B.state === 'won' || B.state === 'lost' || UI.ring || UI.drag || UI.aim || UI.rally) return;
   if (UI.hintFx && performance.now() > UI.hintFx.until) clearHint();
+  if (tutSkillCheck()) return;
   HINT.gap -= dt; HINT.t -= dt;
   if (HINT.t > 0 || HINT.gap > 0 || UI.hintFx) return;
   HINT.t = 0.8;
@@ -807,7 +886,7 @@ function buildDock() {
 function tapSkill(id) {
   const s = B.skills[id], D = SKILLS[id]; if (!s) return;
   if (UI.aim === id) { setAim(null); return; }
-  if (TUT.active || B.state === 'won' || B.state === 'lost') { Audio2.sfx('deny'); return; }
+  if (!tutAllow('skill', { id }) || B.state === 'won' || B.state === 'lost') { Audio2.sfx('deny'); return; }
   if (s.cd > 0) { Audio2.sfx('deny'); UI.toast(D.name, B.state === 'wave' ? 'Ready in ' + Math.ceil(s.cd) + 's' : 'Recharges during rounds', D.img); return; }
   if (!B.foes.some(f => !f.dead)) { Audio2.sfx('deny'); UI.toast('No foes yet', 'Save it for a round', D.img); return; }
   Audio2.sfx('tap');
@@ -840,7 +919,7 @@ function soundToggles() {
 function openPause() {
   const ii = B.ii, s = B.lv;
   showCard({ emoji: '😺', tag: 'PAUSED', title: 'Cat nap break', line: 'Music · Sounds · Voice', toggles: soundToggles(),
-    buttons: [{ label: 'Resume', cls: 'green' }, { label: 'Restart', cls: 'plain', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }] });
+    buttons: [{ label: 'Resume', cls: 'green' }, { label: 'Restart', cls: 'plain', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }, ...(window.NativeAds && NativeAds.privacyNeeded() ? [{ label: 'Ad choices', cls: 'plain', fn: () => NativeAds.showPrivacy() }] : [])] });
 }
 
 /* ---------- screens ---------- */
@@ -958,6 +1037,51 @@ function openTeam() {
 }
 
 let startToken = 0;
+/* ---------- the battlefield fills the screen ----------
+   Only the strip with roads, build spots, flags and the café has to be seen, so on a wide phone the map fills the
+   width and its empty top and bottom edges are cut off. If that would put a build spot under the top bar or the
+   skill buttons, the map shrinks a little until it is clear (never smaller than the whole map). */
+function stageBox() {
+  let y0 = 1e9, y1 = -1e9;
+  const add = (a, b) => { y0 = Math.min(y0, a); y1 = Math.max(y1, b); };
+  B.pads.forEach(p => add(p.y - 80, p.y + 38));
+  B.paths.forEach((P, pi) => {
+    // the first stretch of a road that comes in from the top or the bottom may be cut off: foes walk in from the edge
+    let inside = 0;
+    for (let d = 0; d <= P.len; d += 10) {
+      const p = pathPos(P, d); if (p.x < 0 || p.x > WORLD_W || p.y < 0 || p.y > WORLD_H) continue;
+      if ((inside += 10) > 130) add(p.y - 45, p.y + 40);
+    }
+    const e = pathEnd({ pi }); add(e[1] - 100, e[1] + 40);
+  });
+  return [Math.max(0, y0), Math.min(WORLD_H, y1)];
+}
+function fitView() {
+  view.box = B ? stageBox() : null; view.k = 1; view.dy = 0; view.top = 0; resizeView();
+  if (!B) return;
+  const tops = [...document.querySelectorAll('#hud .hl > *, #hud .hc > *, #hud .hr > *')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+  view.top = tops.length ? Math.max(...tops.map(r => r.bottom)) * 0.5 : 0; resizeView();   // roads may pass under the top bar's edge
+  const rects = [...tops, ...[...$('dock').children].map(e => e.getBoundingClientRect()).filter(r => r.width > 0)];
+  const placeFlags = () => { B.flags = computeFlags(B.paths, Math.max(0, (view.top - view.oy) / view.s), Math.min(WORLD_H, (view.h - view.oy) / view.s)); };
+  const under = (p, R) => { const [x, y] = toScreen(p.x, p.y); return rects.some(r => x > r.left - R && x < r.right + R && y > r.top - R && y < r.bottom + R * 0.6); };
+  const flagUnder = f => under({ x: f.x, y: f.y - 30 * flagK() }, 22 * view.s);
+  // a spot or flag under a button even when the whole map is shown can't be helped by moving the map: leave it out
+  view.k = 0; resizeView(); placeFlags();
+  const pads = B.pads.filter(p => !under(p, 26 * view.s)), flagsOk = B.flags.every(f => !flagUnder(f));
+  view.k = 1; resizeView();
+  const hit = () => { placeFlags(); return pads.some(p => under(p, 26 * view.s)) || (flagsOk && B.flags.some(flagUnder)); };
+  for (let i = 0; i < 25 && hit(); i++) {
+    // first try moving the map up or down inside the room it has, then make it a little smaller
+    const [y0, y1] = view.box, slack = Math.max(0, (view.h - view.top - (y1 - y0) * view.s) / 2);
+    let ok = false;
+    for (const f of [-1, 1, -0.5, 0.5]) { view.dy = f * slack; resizeView(); if (!hit()) { ok = true; break; } }
+    if (ok) break;
+    view.dy = 0;
+    if (view.s <= Math.min(view.w / WORLD_W, view.h / WORLD_H) + 1e-6) { resizeView(); break; }
+    view.k *= 0.97; resizeView();
+  }
+  placeFlags();
+}
 async function startStage(ii, s) {
   const S = makeStage(ii, s), team = currentTeam(), tok = ++startToken;
   const need = new Set([S.map, ...CORE]), seen = new Set();
@@ -981,6 +1105,7 @@ async function startStage(ii, s) {
   newBattle(ii, s, team); screen = 'battle'; TUT.active = false; HINT.gap = 5; HINT.t = 0;
   $('hud').hidden = false; buildDock(); UI.hud(); UI.bossBar(); goalSeen = [true, true, true];
   $('cClock').hidden = B.tut; $('g2').hidden = B.tut; $('cGem').hidden = B.tut; pendingGems = 0;
+  fitView();
   Audio2.play(S.music);
   UI.banner(S.name, S.isl.topic + ' · English ' + S.cefr, false);
   const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
@@ -1040,12 +1165,7 @@ $('wBook').onclick = () => { Audio2.sfx('tap'); openBook(); };
 $('tBook').onclick = () => { Audio2.init(); Audio2.sfx('tap'); openBook(); };
 $('wBack').onclick = () => { Audio2.sfx('tap'); showTitle(); };
 $('tSound').onclick = () => { Audio2.init(); SAVE.music = SAVE.sfx = !(SAVE.music && SAVE.sfx); persist(); Audio2.setOpts({ sfx: SAVE.sfx, music: SAVE.music }); $('tSound').textContent = SAVE.sfx ? '🔊' : '🔇'; if (SAVE.music) Audio2.play('menu'); };
-/* testers: tap the logo five times to open every island, cat and skill */
-let logoTaps = 0, logoT = 0;
-$('tLogo').onclick = () => {
-  const now = performance.now(); logoTaps = now - logoT < 900 ? logoTaps + 1 : 1; logoT = now;
-  if (logoTaps >= 5) { logoTaps = 0; SAVE.dev = !SAVE.dev; persist(); Audio2.init(); Audio2.sfx(SAVE.dev ? 'unlock' : 'close'); if (SAVE.dev && !SAVE.devGems) { SAVE.devGems = 1; addGems(3000); } UI.toast(SAVE.dev ? 'Tester mode ON' : 'Tester mode off', SAVE.dev ? 'Everything is unlocked, with 💎 to test the Shop' : 'Back to your own progress', 'star'); }
-};
+/* (the 5-tap tester mode was removed on 28 Nov 2026; the robot tools still set SAVE.dev in their own saves) */
 
 /* age gate (neutral): it only decides which kind of ads are shown */
 (function setupAge() {
@@ -1073,7 +1193,7 @@ function frame(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
   if (screen !== 'battle' || !B || SIM.on) return;
   if (!B.paused) {
-    acc += dt * B.speed * B.slow;
+    acc += dt * B.speed * B.slow * (TUT.active ? TUT.slow : 1);
     let n = 0;
     while (acc >= STEP && n < 10) { update(STEP); acc -= STEP; n++; if (!B) return; }
     if (n >= 10) acc = 0;
@@ -1116,7 +1236,7 @@ function tickUI(dt) {
 /* ---------- boot ---------- */
 async function boot() {
   resizeView();
-  window.addEventListener('resize', () => { resizeView(); if (UI.ring) closeRing(); });
+  window.addEventListener('resize', () => { if (screen === 'battle' && B) fitView(); else resizeView(); if (UI.ring) closeRing(); });
   let done = 0;
   const first = ['title', 'logo', 'mochi', 'coin', 'heart', 'star'];
   await Promise.all(first.map(n => loadImg(n).then(() => { done++; $('lbar').style.width = (done / first.length * 100) + '%'; })));
