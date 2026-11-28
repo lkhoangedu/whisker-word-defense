@@ -185,7 +185,7 @@ const FOES = {
   batterybug:  { name: 'Battery Bug', img: 'batterybug', bare: 'batterybare', bareSize: 58, hp: 70, speed: 40, coin: 8, size: 60, atk: 6, lives: 1, w: 2.7, hits: 4, recharge: 7, line: 'Shield blocks 4 hits, then recharges.', tip: '🎯 Fast cats break shields' },
   balloonmouse:{ name: 'Balloon Mouse', img: 'balloonmouse', bare: 'mouse', hp: 50, speed: 52, coin: 6, size: 84, bareSize: 52, atk: 5, lives: 1, w: 1.9, balloon: true, line: 'Floats over guards until you pop it.', tip: '🎈 Pop it with cats that hit flyers' },
   dynamo:      { name: 'Dynamo Hamster', img: 'dynamo', hpK: 1, speed: 26, coin: 50, size: 100, atk: 20, lives: 5, mid: true, line: 'ZAP freezes cats. Then it sprints!' },
-  blackout:    { name: 'Baron Blackout', img: 'blackout', hpK: 1, speed: 20, coin: 150, size: 135, atk: 35, lives: 12, boss: true, line: 'Lights out! Your skills come back slower.' },
+  blackout:    { name: 'Baron Blackout', img: 'blackout', hpK: 1, speed: 20, coin: 150, size: 135, atk: 35, lives: 12, boss: true, line: 'Cuts the lights. Cast a skill to relight!' },
   /* Environment */
   litterbug:   { name: 'Litter Bug', img: 'litterbug', hp: 120, speed: 32, coin: 8, size: 58, atk: 9, lives: 1, w: 3.0, armor: 0.5, line: 'A tin-can shell. Use magic!', tip: '⚡ Use magic' },
   smogpuff:    { name: 'Smog Puff', img: 'smogpuff', hp: 60, speed: 44, coin: 7, size: 56, atk: 0, lives: 1, w: 2.2, phase: { cd: 4.5, dur: 2 }, line: 'Turns into gas: yarn flies through!', tip: '⚡ Magic still hits gas' },
@@ -236,7 +236,7 @@ const LAYOUTS = {
   detour:  { paths: [[[-60, 200], [420, 200], [420, 560], [800, 560], [800, 200], [1040, 200], [1040, 400], [1215, 400]], [[-60, 200], [420, 200], [420, 380], [800, 380], [800, 200], [1040, 200], [1040, 400], [1215, 400]]], pads: [[330, 300], [330, 460], [510, 290], [710, 290], [510, 470], [710, 470], [890, 300], [890, 470], [1130, 300], [1130, 500], [610, 655]], tunnels: [[[420, 290], [800, 290]]] },
   trident: { paths: [[[-60, 360], [240, 360], [240, 150], [860, 150], [860, 360], [1215, 360]], [[-60, 360], [860, 360], [1215, 360]], [[-60, 360], [240, 360], [240, 570], [860, 570], [860, 360], [1215, 360]]], pads: [[130, 255], [130, 465], [380, 255], [550, 255], [720, 255], [380, 465], [550, 465], [720, 465], [990, 255], [990, 465]], tunnels: [[[240, 250], [860, 250]]] },
   braid:   { paths: [[[-60, 170], [280, 170], [280, 550], [640, 550], [640, 170], [1000, 170], [1000, 360], [1215, 360]], [[-60, 550], [280, 550], [280, 170], [640, 170], [640, 550], [1000, 550], [1000, 360], [1215, 360]]], pads: [[160, 290], [160, 430], [460, 280], [460, 440], [820, 280], [820, 440], [1110, 250], [1110, 470], [460, 655], [820, 655]], tunnels: [[[280, 360], [1000, 360]]] },
-  plaza:   { paths: [[[-60, 130], [420, 130], [420, 300], [200, 300], [200, 460], [640, 460]], [[1340, 130], [860, 130], [860, 300], [1080, 300], [1080, 460], [640, 460]], [[120, 780], [120, 620], [640, 620], [640, 460]]], pads: [[310, 215], [100, 380], [310, 380], [420, 540], [530, 375], [750, 375], [970, 215], [970, 380], [1180, 380], [860, 545], [750, 655]], tunnels: [[[200, 380], [420, 460]]], budK: 0.75 },      // three short roads that only meet at the café: fewer foes
+  plaza:   { paths: [[[-60, 150], [240, 150], [240, 360], [420, 360], [640, 360], [640, 560], [880, 560], [880, 330], [1215, 330]], [[1340, 140], [640, 140], [640, 360], [640, 560], [880, 560], [880, 330], [1215, 330]], [[120, 780], [120, 560], [420, 560], [420, 360], [640, 360], [640, 560], [880, 560], [880, 330], [1215, 330]]], pads: [[140, 260], [330, 255], [330, 460], [530, 460], [530, 250], [750, 250], [760, 450], [990, 235], [990, 430], [1120, 430], [760, 655], [250, 655]], tunnels: [[[240, 260], [640, 470]]] },      // a left gate and a back door meet first, the right gate joins at the round plaza, then one shared road
   maze:    { paths: [[[-60, 200], [300, 200], [300, 540], [620, 540], [620, 200], [900, 200], [900, 420], [1215, 420]], [[460, 780], [460, 370], [900, 370], [900, 420], [1215, 420]]], pads: [[210, 300], [210, 440], [380, 455], [540, 455], [540, 285], [760, 285], [760, 460], [990, 300], [990, 520], [1130, 320], [400, 120], [760, 112]], tunnels: [[[300, 370], [620, 460]]] }
 };
 function layoutOf(name, mirror) {
@@ -258,11 +258,11 @@ const HAZARDS = {
   rain:      { name: 'Rain Shower', icon: '🌧️', ask: 'Stop the rain!', bad: 'Wet paws! Cats attack slower.', fx: 'catSlow', v: 0.65, dur: 10, tint: 'rgba(96,165,250,.16)' },
   catnap:    { name: 'Catnap Time', icon: '😴', ask: 'Keep the cats awake!', bad: 'Three cats fell asleep!', fx: 'sleepCats', n: 3, dur: 10 },
   cheese:    { name: 'Cheese Smell', icon: '🧀', ask: 'Close the cheese jar!', bad: 'Mice smell cheese. They run!', fx: 'foeHaste', v: 1.3, dur: 10 },
-  blackout:  { name: 'Blackout', icon: '🔌', ask: 'Keep the lights on!', bad: 'Lights out! Cats can’t see far.', fx: 'dark', v: 0.6, dur: 10 },
+  blackout:  { name: 'Blackout', icon: '🔌', ask: 'Keep the lights on!', bad: 'Cats can’t see far. Cast a skill!', fx: 'dark', v: 0.6, dur: 10 },
   oilspill:  { name: 'Oil Spill', icon: '🛢️', ask: 'Stop the oil leak!', bad: 'Slippery road! Foes slide faster.', fx: 'foeHaste', v: 1.35, dur: 10, tint: 'rgba(30,20,40,.18)' },
   surge:     { name: 'Power Surge', icon: '⚡', ask: 'Switch off the surge!', bad: 'Every foe gets a power shield!', fx: 'foeShield', n: 3 },
   heatwave:  { name: 'Heatwave', icon: '🥵', ask: 'Cool things down!', bad: 'Too hot! Cats attack slower.', fx: 'catSlow', v: 0.6, dur: 10, tint: 'rgba(251,146,60,.18)' },
-  smog:      { name: 'Smog Cloud', icon: '🌫️', ask: 'Blow the smog away!', bad: 'Thick smog! Cats can’t see far.', fx: 'fog', v: 0.65, dur: 10 },
+  smog:      { name: 'Smog Cloud', icon: '🌫️', ask: 'Blow the smog away!', bad: 'Cats can’t see far. Wind clears it!', fx: 'fog', v: 0.65, dur: 10 },
   acidrain:  { name: 'Acid Rain', icon: '☔', ask: 'Stop the acid rain!', bad: 'Kittens and the Captain are hurt!', fx: 'hurtUnits', v: 0.6, tint: 'rgba(163,230,53,.16)', dur: 4 },
   quakeH:    { name: 'Earthquake', icon: '🌋', ask: 'Calm the ground!', bad: 'The ground shakes. Four cats are dizzy!', fx: 'dizzyAll', n: 4, dur: 10 },
   eruption:  { name: 'Eruption', icon: '☄️', ask: 'Plug the volcano!', bad: 'Lava bombs! Three cats are stuck.', fx: 'freezeCats', n: 3, dur: 10, look: 'lava' },
@@ -286,19 +286,19 @@ const ISLANDS = [
       ['mouse', 'moth', 'drummer', 'crow', 'beetle', 'bubblemouse', 'slime'], ['mouse', 'beetle', 'crow', 'moth', 'drummer', 'shrew', 'bubblemouse', 'slime']],
     mid: 'chub', bosses: ['bigcheese', 'puddle', 'shellda', 'caw', 'dusty', 'king'], hazards: ['rain', 'catnap', 'cheese'] },
   { id: 'energy', name: 'Sparky Isle', topic: 'Energy', icon: 'isl_energy', color: '#eab308', music: 'm_energy',
-    maps: [{ map: 'energy1', layout: 'snake', name: 'Sunflower Solar Farm', ambient: 'petal', covers: [[[100, 298], [492, 298], [516, 380], [76, 380]]] }, { map: 'energyA', layout: 'rows', mirror: true, name: 'Windmill Park', ambient: 'petal', covers: [[[362, 594], [362, 520], [376, 496], [420, 486], [560, 486], [590, 520], [604, 560], [604, 594]]] },
+    maps: [{ map: 'energy1', layout: 'snake', name: 'Sunflower Solar Farm', ambient: 'petal', covers: [[[100, 298], [492, 298], [516, 380], [76, 380]]] }, { map: 'energyA', layout: 'rows', name: 'Windmill Park', ambient: 'petal', covers: [[[918, 594], [918, 520], [904, 496], [860, 486], [720, 486], [690, 520], [676, 560], [676, 594]]] },
       { map: 'energy3', layout: 'detour', name: 'River Dam', ambient: 'bubble', covers: [[522, 310, 710, 426]] }, { map: 'energyB', layout: 'twin', name: 'Night Power Station', ambient: 'spark' },
       { map: 'energy5', layout: 'gates', mirror: true, name: 'Rusty Oil Yard', ambient: 'ember' }, { map: 'energy6', layout: 'maze', name: 'Thunder Plant', ambient: 'spark', covers: [[687, 178, 840, 222], [387, 510, 540, 562]] }],
     foes: ['sparkrat', 'oilblob', 'balloonmouse', 'batterybug'], mid: 'dynamo', boss: 'blackout', hazards: ['blackout', 'oilspill', 'surge'] },
   { id: 'environment', name: 'Green Leaf Isle', topic: 'Environment', icon: 'isl_environment', color: '#22c55e', music: 'm_environment',
     maps: [{ map: 'environmentA', layout: 's', mirror: true, name: 'Clean-up Park', ambient: 'leaf' }, { map: 'environment2', layout: 'spiral', mirror: true, name: 'Recycling Yard', ambient: 'leaf' },
       { map: 'environmentB', layout: 'loop', name: 'Smoggy Wasteland', ambient: 'smog' }, { map: 'environment4', layout: 'trident', name: 'Clean-up Beach', ambient: 'wind', covers: [[[548, 272], [600, 300], [628, 330], [622, 378], [470, 378], [466, 330], [495, 300]]] },
-      { map: 'environment5', layout: 'plaza', name: 'Stump Forest', ambient: 'leaf', covers: [[[368, 136], [417, 123], [460, 139], [483, 238], [473, 250], [412, 258], [391, 243], [358, 177]], [[912, 136], [863, 123], [820, 139], [797, 238], [807, 250], [868, 258], [889, 243], [922, 177]]] }, { map: 'environment6', layout: 'maze', mirror: true, name: 'Smog Factory', ambient: 'smog', covers: [[432, 140, 605, 232], [750, 478, 888, 582]] }],
+      { map: 'environment5', layout: 'plaza', name: 'Stump Forest', ambient: 'leaf', covers: [[792, 94, 948, 184], [694, 518, 834, 606]] }, { map: 'environment6', layout: 'maze', mirror: true, name: 'Smog Factory', ambient: 'smog', covers: [[432, 140, 605, 232], [750, 478, 888, 582]] }],
     foes: ['aciddrop', 'litterbug', 'bagghost', 'smogpuff'], mid: 'trashtitan', boss: 'smogsworth', hazards: ['heatwave', 'smog', 'acidrain'] },
   { id: 'geography', name: 'Rumble Peak Isle', topic: 'Geography', icon: 'isl_geography', color: '#f97316', music: 'm_geography',
     maps: [{ map: 'geographyA', layout: 'stairs', name: 'Mountain Valley', ambient: 'wind' }, { map: 'geographyB', layout: 'diamond', name: 'Volcano Fields', ambient: 'ember' },
       { map: 'geography2', layout: 'fork', name: 'Desert Canyon', ambient: 'wind' }, { map: 'geography4', layout: 'braid', name: 'Geyser Springs', ambient: 'bubble', covers: [[570, 272, 716, 338]] },
-      { map: 'geography5', layout: 'gates', name: 'Glacier Pass', ambient: 'wind' }, { map: 'geography6', layout: 'plaza', mirror: true, name: 'The Great Rift', ambient: 'ember', covers: [[383, 158, 478, 208], [806, 158, 905, 208]] }],
+      { map: 'geography5', layout: 'gates', name: 'Glacier Pass', ambient: 'wind' }, { map: 'geography6', layout: 'plaza', name: 'The Great Rift', ambient: 'ember', covers: [[[978, 96], [958, 58], [812, 52], [782, 80], [772, 140], [782, 186], [950, 196], [978, 172]], [[866, 560], [860, 520], [830, 500], [720, 498], [688, 522], [678, 570], [682, 612], [720, 630], [840, 628], [868, 600]]] }],
     foes: ['lavapup', 'geyserfrog', 'stormgull', 'boulder'], mid: 'rumbly', boss: 'quake', hazards: ['quakeH', 'eruption', 'flood'] },
   { id: 'biology', name: 'Bloom Lab Isle', topic: 'Biology', icon: 'isl_biology', color: '#ec4899', music: 'm_biology',
     maps: [{ map: 'biology1', layout: 'snake', mirror: true, name: 'Giant Flower Meadow', ambient: 'petal', covers: [[[790, 360], [810, 317], [837, 290], [870, 285], [903, 307], [927, 343], [929, 383], [913, 390], [897, 360], [870, 347], [843, 350], [813, 373]]] }, { map: 'biologyA', layout: 'hairpin', mirror: true, name: 'Jungle Garden', ambient: 'petal' },
@@ -308,7 +308,7 @@ const ISLANDS = [
   { id: 'technology', name: 'Robo Bay Isle', topic: 'Technology', icon: 'isl_technology', color: '#06b6d4', music: 'm_technology',
     maps: [{ map: 'technology1', layout: 'stairs', mirror: true, name: 'Robot Workshop', ambient: 'spark' }, { map: 'technologyB', layout: 'cross', mirror: true, name: 'Circuit City', ambient: 'firefly' },
       { map: 'technologyA', layout: 'fork', mirror: true, name: 'Tech Campus', ambient: 'spark' }, { map: 'technology4', layout: 'twin', mirror: true, name: 'Server Farm', ambient: 'spark' },
-      { map: 'technology5', layout: 'trident', mirror: true, name: 'Satellite Field', ambient: 'firefly', covers: [[652, 284, 780, 364]] }, { map: 'technology6', layout: 'plaza', name: 'The Motherboard', ambient: 'spark', covers: [[378, 156, 467, 268], [813, 156, 902, 268]] }],
+      { map: 'technology5', layout: 'trident', mirror: true, name: 'Satellite Field', ambient: 'firefly', covers: [[652, 284, 780, 364]] }, { map: 'technology6', layout: 'plaza', name: 'The Motherboard', ambient: 'spark', covers: [[793, 92, 933, 177], [701, 515, 821, 598]] }],
     foes: ['robomouse', 'glitchbug', 'dronefly', 'trojan'], mid: 'mecha', boss: 'cheddar', hazards: ['glitch', 'virus', 'overclock'] }
 ];
 /* islands still being painted (shown as "coming soon" on the sea map) */
@@ -353,7 +353,7 @@ const TUNE = {
     { hp: [1.74, 1.88, 1.88, 1.88, 1.88, 1.88, 2.63, 3.68, 4.36, 4.36], boss: 2310, mid: [570, 500], par: 340 },
     { hp: [3.02, 3.02, 3.02, 3.02, 3.02, 3.02, 4.1, 5.09, 7, 9.6, 10.9, 14.7], boss: 3540, mid: [1300, 770], par: 410 },
     { hp: [2.63, 2.63, 2.63, 2.63, 2.63, 2.63, 2.8, 3.49, 4.88, 6.08, 6.08, 6.08, 6.08, 6.08], boss: 4780, mid: [1100, 1510], par: 475 },
-    { hp: [0.27, 0.27, 0.27, 0.27, 0.27, 0.27, 0.27, 0.29, 0.38, 0.52, 0.74, 0.97, 0.97, 0.97, 1.14, 1.6], boss: 1210, mid: [300, 890], par: 425 },
+    { hp: [2.36, 2.36, 2.36, 2.36, 2.36, 2.36, 2.51, 3.23, 4.49, 6.11, 7.49, 8.85, 11.6, 15.4, 20.7, 25.7], boss: 16890, mid: [2170, 3040], par: 680 },
     { hp: [3.74, 3.74, 3.74, 3.74, 3.74, 3.74, 3.74, 4.67, 6.56, 9.06, 9.06, 9.06, 9.06, 12.7, 17.8, 19.5, 19.5, 19.5], boss: 32760, mid: [1490, 1360], par: 690 }
   ],
   geography: [
@@ -362,7 +362,7 @@ const TUNE = {
     { hp: [2.53, 2.53, 2.53, 2.53, 2.53, 3.53, 4.95, 5.06, 5.06, 5.06, 7.09, 9.93], boss: 1340, mid: [890, 1050], par: 430 },
     { hp: [1.04, 1.04, 1.04, 1.04, 1.04, 1.04, 1.45, 2.03, 2.85, 3.98, 4.21, 5.73, 6.49, 6.49], boss: 3610, mid: [450, 2220], par: 435 },
     { hp: [3.02, 3.02, 3.02, 3.02, 3.02, 3.02, 3.02, 4.24, 5.92, 6.67, 6.67, 6.88, 9.03, 9.07, 9.07, 12.7], boss: 15220, mid: [940, 1040], par: 555 },
-    { hp: [0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88, 0.95, 1.32, 1.86], boss: 2300, mid: [170, 780], par: 460 }
+    { hp: [2.94, 2.94, 2.94, 2.94, 2.94, 2.94, 2.94, 4.06, 5.68, 7.95, 10.9, 10.9, 10.9, 12.5, 17.5, 22.6, 25.8, 27.7], boss: 8870, mid: [2860, 2250], par: 735 }
   ],
   biology: [
     { hp: [2.33, 2.33, 2.33, 2.33, 2.33, 2.33, 2.33, 2.33], boss: 440, mid: [450, 600], par: 265 },
@@ -378,7 +378,7 @@ const TUNE = {
     { hp: [2.62, 2.62, 2.62, 2.62, 2.62, 2.62, 3.15, 3.15, 3.15, 3.15, 4.42, 6.18], boss: 3460, mid: [860, 670], par: 405 },
     { hp: [1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.4, 1.8, 1.88, 2.03, 2.43, 3.41, 4.53], boss: 7010, mid: [530, 180], par: 450 },
     { hp: [3.11, 3.11, 3.11, 3.11, 3.35, 3.53, 3.87, 4.93, 6.13, 6.29, 7.07, 7.43, 7.68, 8.49, 8.74, 8.74], boss: 4960, mid: [1390, 3060], par: 560 },
-    { hp: [1.06, 1.06, 1.06, 1.06, 1.06, 1.06, 1.06, 1.48, 1.65, 1.65, 2.09, 2.09, 2.23, 2.45, 2.45, 2.7, 2.7, 3.77], boss: 4770, mid: [350, 2270], par: 505 }
+    { hp: [4.7, 4.7, 4.73, 4.82, 4.82, 4.82, 4.82, 6.75, 9.44, 12.4, 13.3, 15.2, 16.4, 19, 19, 22.9, 25.8, 28.6], boss: 25070, mid: [2740, 4410], par: 700 }
   ]
 };
 /*TUNE-END*/
@@ -472,7 +472,7 @@ const MOCHI = {
   buy: 'You have coins! Tap a spot to buy a cat.', merge: 'Twins! Drag one onto the other.', train: 'Tap a cat, then ⬆️ to train it.',
   lock: 'Tap a 🔒 spot to open it with coins!', bell: 'Bell Cat cheers up its nearest cats!', early: 'Feeling brave? Start early for bonus coins!',
   shortcut: 'Shortcut open! 1 in 3 foes sneak through!', shortcut2: 'Watch the shortcut this round!', hazard: 'Answer right to stop the danger!',
-  wrong: 'Oops! Wrong answers help the mice.', mid: 'A mid-boss! Save a skill for it.', shrew: 'It dug under! It pops up soon.', cover: 'Under cover, cats can’t hit foes!', enrage: 'An angry boss is faster. Finish it!', skill: 'Your skills take time to recharge.',
+  wrong: 'Oops! Wrong answers help the mice.', mid: 'A mid-boss! Save a skill for it.', shrew: 'It dug under! It pops up soon.', cover: 'Under cover, cats can’t hit foes!', enrage: 'An angry boss is faster. Finish it!', dark: 'Dark! Cats see less. Cast a skill!', smog: 'Smog! Cats see less. Strong Wind clears it.', skill: 'Your skills take time to recharge.',
   rally: 'Tap 🚩, then the road: kittens move there!', rallyTip: 'Tap the Commander to move its kittens.',
   quiz: 'Pop quiz! Answer for coins.', stars: 'Three goals, three stars!', team: 'Pick 5 cats for this game.'
 };

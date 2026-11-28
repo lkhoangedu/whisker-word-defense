@@ -134,6 +134,7 @@ const UI = {
         } else if (data.mid) UI.hint('mid', MOCHI.mid, { pose: 'worry', max: 2 });
         else if (B.hero && data.w === 0) setTimeout(() => B && B.hero && UI.hint('hero', MOCHI.hero, { at: () => toScreen(B.hero.x, B.hero.y - 60), dur: 4.5, hand: true }), 1500);
         break;
+      case 'dark': setTimeout(() => B && B.g.darkT > 2 && UI.hint(data.fog ? 'smog' : 'dark', data.fog ? MOCHI.smog : MOCHI.dark, { pose: 'worry', dur: 4.5, max: 3 }), 1300); break;
       case 'enrage': UI.hint('enrage', MOCHI.enrage, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 60), pose: 'worry', dur: 4, max: 2 }); break;
       case 'cover': UI.hint('cover', MOCHI.cover, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 40), pose: 'worry', dur: 4.5, max: 3 }); break;
       case 'burrow': UI.hint('shrew', MOCHI.shrew, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 16), pose: 'worry', max: 2 }); break;

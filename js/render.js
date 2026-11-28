@@ -205,13 +205,42 @@ function drawRange(pv) {
   g.fillStyle = pv.color || 'rgba(255,255,255,0.13)'; g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 2.5; g.setLineDash([10, 8]);
   g.beginPath(); g.ellipse(pv.x, pv.y, pv.r, pv.r * 0.75, 0, 0, 6.283); g.fill(); g.stroke(); g.setLineDash([]);
 }
-/* darkness or smog: cats only see inside their shrunken circles */
+/* Darkness or smog: every cat keeps a pool of light as wide as it can still see.
+   In the dark, a foe outside every pool is only a pair of glowing eyes: no cat can hit it there. */
+let darkCv = null;
 function drawDark() {
-  const G = B.g, a = Math.min(1, G.darkT) * (G.fog ? 0.5 : 0.6);
-  g.fillStyle = G.fog ? `rgba(168,162,158,${a})` : `rgba(10,8,34,${a})`;
-  g.beginPath(); g.rect(0, 0, WORLD_W, WORLD_H);
-  for (const c of B.cats) { if (c.type === 'guard' || c.type === 'bell') continue; const r = catStats(c).range; g.moveTo(c.x + r, c.y - 20); g.ellipse(c.x, c.y - 20, r, r * 0.8, 0, 0, 6.283, true); }
-  g.fill('evenodd');
+  const G = B.g, a = Math.min(1, G.darkT / 0.6), S = 0.5, M = 80;
+  if (!darkCv) { darkCv = document.createElement('canvas'); darkCv.width = (WORLD_W + 2 * M) * S; darkCv.height = (WORLD_H + 2 * M) * S; }
+  const d = darkCv.getContext('2d'), pools = [];
+  for (const c of B.cats) pools.push([c.x, c.y - 30, c.type === 'bell' ? 70 : Math.max(60, catStats(c).range), c.type !== 'bell' && c.type !== 'guard']);
+  if (B.hero && !B.hero.dead) pools.push([B.hero.x, B.hero.y - 30, 80, false]);
+  d.globalCompositeOperation = 'source-over'; d.fillStyle = G.fog ? '#a8a29e' : '#08061e'; d.fillRect(0, 0, darkCv.width, darkCv.height);
+  d.globalCompositeOperation = 'destination-out';
+  for (const [x, y, r] of pools) {
+    const cx = (x + M) * S, cy = (y + M) * S, R = (r + 12) * S, gr = d.createRadialGradient(cx, cy, R * 0.74, cx, cy, R);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    d.fillStyle = gr; d.beginPath(); d.arc(cx, cy, R, 0, 6.2832); d.fill();
+  }
+  g.globalAlpha = a * (G.fog ? 0.66 : 0.8); g.drawImage(darkCv, -M, -M, WORLD_W + 2 * M, WORLD_H + 2 * M); g.globalAlpha = 1;
+  /* the edge of what each shooting cat can still reach */
+  g.lineWidth = 2; g.setLineDash([7, 9]); g.strokeStyle = G.fog ? `rgba(255,255,255,${0.5 * a})` : `rgba(254,240,138,${0.55 * a})`;
+  for (const [x, y, r, shoots] of pools) if (shoots) { g.beginPath(); g.arc(x, y, r, 0, 6.2832); g.stroke(); }
+  g.setLineDash([]);
+  if (G.fog) return;
+  let i = 0;
+  for (const f of B.foes) {
+    i++;
+    if (f.dead || f.dying > 0 || f.under === 1 || f.tunnel || f.cov || f.born > 0.2) continue;
+    const fy = f.y - (f.fly ? 30 : 0);
+    if (pools.some(([x, y, r]) => Math.hypot(x - f.x, y - fy) <= r + 6)) continue;
+    const h = foeH(f), s = Math.max(2.4, Math.min(7, h * 0.05)), ey = fy - h * 0.62, ex = f.x + (f.face || 1) * s * 0.8;
+    const blink = (B.t * 0.45 + i * 0.37) % 1 > 0.94, ry = blink ? s * 0.18 : s * 0.8;
+    g.fillStyle = `rgba(253,224,71,${0.28 * a})`;
+    g.beginPath(); g.ellipse(ex - s * 1.7, ey, s * 1.9, ry * 1.9, 0, 0, 6.2832); g.ellipse(ex + s * 1.7, ey, s * 1.9, ry * 1.9, 0, 0, 6.2832); g.fill();
+    g.fillStyle = `rgba(254,249,195,${a})`;
+    g.beginPath(); g.ellipse(ex - s * 1.7, ey, s, ry, 0, 0, 6.2832); g.ellipse(ex + s * 1.7, ey, s, ry, 0, 0, 6.2832); g.fill();
+    if (!blink) { g.fillStyle = `rgba(30,20,60,${a})`; g.beginPath(); g.ellipse(ex - s * 1.7, ey, s * 0.3, ry * 0.85, 0, 0, 6.2832); g.ellipse(ex + s * 1.7, ey, s * 0.3, ry * 0.85, 0, 0, 6.2832); g.fill(); }
+  }
 }
 
 function drawStarIcon(x, y, r, fill = '#fcd34d') { g.fillStyle = fill; g.strokeStyle = '#7c2d12'; g.lineWidth = 2; drawStar(x, y, r); g.fill(); g.stroke(); }

@@ -587,6 +587,17 @@ function freezeCats(n, dur, look = 'ice') {
   if (L.length) Audio2.sfx('freeze');
   return L.length;
 }
+/* Darkness (Lights Out) and smog: every cat sees less far, so foes slip past in the gloom.
+   Casting any skill switches the lights back on; a Strong Wind blows smog away. */
+function goDark(dur, f, fog) { const G = B.g; G.darkT = dur; G.darkF = f; G.fog = !!fog; UI.onEvent('dark', { fog: !!fog }); }
+function lightsOn() {
+  const G = B.g; if (G.darkT <= 0.6) return;
+  G.darkT = 0.6; B.flash = Math.max(B.flash, G.fog ? 0.12 : 0.3);
+  if (SIM.on) return;
+  floatText(640, 235, G.fog ? 'Smog blown away!' : 'Lights on!', { size: 38, color: G.fog ? '#e7e5e4' : '#fef08a', stroke: G.fog ? '#44403c' : '#713f12', life: 1.4, vy: -26, grav: 0 });
+  Audio2.sfx(G.fog ? 'whoosh' : 'ding'); Audio2.sfx('star');
+  for (const c of B.cats) burst(c.x, c.y - 50, 5, { colors: G.fog ? ['#e7e5e4', '#fff'] : ['#fef08a', '#fde047', '#fff'], min: 60, max: 150, grav: 160 });
+}
 function applyHazard(id) {
   const H = HAZARDS[id], G = B.g;
   Audio2.sfx('curse'); B.shake = Math.max(B.shake, 6);
@@ -595,8 +606,8 @@ function applyHazard(id) {
     case 'catSlow': G.catSlowT = Math.max(DEBUFF, H.dur); G.catSlowF = H.v; break;
     case 'sleepCats': someCats(H.n).forEach(c => debuff(c, 'sleep', H.dur)); break;
     case 'foeHaste': G.foeHasteT = H.dur; G.foeHasteF = H.v; break;
-    case 'dark': G.darkT = H.dur; G.darkF = H.v; G.fog = false; break;
-    case 'fog': G.darkT = H.dur; G.darkF = H.v; G.fog = true; break;
+    case 'dark': goDark(H.dur, H.v, false); break;
+    case 'fog': goDark(H.dur, H.v, true); break;
     case 'foeShield': for (const f of B.foes) if (!f.dead && !f.big) { f.power += H.n; ring(f.x, f.y - 20, 40, '#fde047', 0.4, 4); } break;
     case 'hurtUnits': for (const u of [...B.kittens, B.hero]) if (u && !u.dead) { hitUnit(u, u.max * H.v); } break;
     case 'dizzyAll': someCats(H.n || 4).forEach(c => { debuff(c, 'dizzy', H.dur); floatText(c.x, c.y - 110, 'Dizzy!', { size: 18, color: '#fde68a' }); }); B.shake = 14; for (const u of [...B.kittens, B.hero]) if (u && !u.dead) u.stun = 3; break;
@@ -664,6 +675,7 @@ function castGem(id) {
   const D = GEM_SKILLS[id];
   B.gemCd[id] = D.cd; B.gemUsed += D.gems;
   const big = (txt, col) => floatText(640, 300, txt, { size: 44, color: col, life: 1.6, vy: -30, grav: 0 });
+  if (B.g.darkT > 0 && (id === 'wind' || !B.g.fog)) lightsOn();      // any skill relights the dark; only the wind clears smog
   if (id === 'wind') {
     big('Strong Wind!', '#bae6fd'); Audio2.sfx('gust'); setTimeout(() => Audio2.sfx('whoosh'), 180); B.shake = Math.max(B.shake, 9); B.windFx = 1.3;
     const by = {};
@@ -688,6 +700,7 @@ function castGem(id) {
   }
 }
 function castSkill(id, mega, x, y) {
+  if (B.g.darkT > 0 && !B.g.fog) lightsOn();       // the flash of a skill switches the lights back on
   const big = (txt, col = '#fde047') => floatText(640, 300, (mega ? 'MEGA ' : '') + txt, { size: 40, color: col, life: 1.4, vy: -30, grav: 0 });
   switch (id) {
     case 'meteor': castMeteor(x, y, mega); break;
@@ -1069,7 +1082,7 @@ function bossAI(f, dt, still) {
       } else { f.ta -= dk; if (f.ta <= 0) { f.ta = boss ? 18 : 14; f.charge = 1.1; shout(f, 'Charging…', '#fef08a', 18); Audio2.sfx('shield'); } }
       if (boss) {
         f.tb -= dk; if (f.tb <= 0) { f.tb = 11; minions(f, 'sparkrat', 3, 30); shout(f, 'Sparks, go!'); }
-        f.tc -= dk; if (f.tc <= 0) { f.tc = 20; B.g.darkT = DEBUFF; B.g.darkF = 0.7; B.g.fog = false; shout(f, 'LIGHTS OUT!', '#c4b5fd', 28); Audio2.sfx('curse'); }
+        f.tc -= dk; if (f.tc <= 0) { f.tc = 20; goDark(DEBUFF, 0.7, false); shout(f, 'LIGHTS OUT!', '#c4b5fd', 28); Audio2.sfx('curse'); }
         /* Power Cut: your skills take longer to come back */
         f.td -= dk;
         if (f.td <= 0) {
@@ -1096,7 +1109,7 @@ function bossAI(f, dt, still) {
     case 'smogsworth':
       if (Math.random() < dt * 12) fx({ k: 'puff', x: f.x + rnd(-170, 170), y: f.y - 40 + rnd(-110, 110), vx: rnd(-10, 10), vy: -8, life: 1.6, size: rnd(14, 26), color: 'rgba(87,83,78,0.3)', grav: 0, drag: 0 });
       f.ta -= dk; if (f.ta <= 0) { f.ta = 10; minions(f, 'smogpuff', 2, 34); shout(f, 'Cough, cough!'); }
-      f.tb -= dk; if (f.tb <= 0) { f.tb = 20; B.g.darkT = DEBUFF; B.g.darkF = T >= 3 ? 0.65 : 0.8; B.g.fog = true; shout(f, 'SMOG BURST!', '#d6d3d1', 26); Audio2.sfx('curse'); }
+      f.tb -= dk; if (f.tb <= 0) { f.tb = 20; goDark(DEBUFF, T >= 3 ? 0.65 : 0.8, true); shout(f, 'SMOG BURST!', '#d6d3d1', 26); Audio2.sfx('curse'); }
       /* Toxic Cough: kittens and the hero near him choke */
       f.td -= dk;
       if (f.td <= 0) {
