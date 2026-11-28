@@ -38,16 +38,23 @@ function whiteOf(name) {
 /* ---------- view ---------- */
 const cv = document.getElementById('game');
 const g = cv.getContext('2d');
-const view = { w: 1, h: 1, dpr: 1, s: 1, ox: 0, oy: 0, ui: 1 };
+/* box: the strip of the map (world y from, to) that must stay in view; on a wide phone screen the map then fills the
+   width and only the empty top and bottom edges are cut off. k (at most 1) shrinks it back when a build spot would
+   end up under the buttons, and dy moves it up or down a little for the same reason. top: screen pixels the top bar
+   needs, kept clear of the box (fitView in ui.js). */
+const view = { w: 1, h: 1, dpr: 1, s: 1, ox: 0, oy: 0, ui: 1, box: null, k: 1, dy: 0, top: 0 };
 function resizeView() {
   const w = window.innerWidth, h = window.innerHeight;
   view.dpr = Math.min(window.devicePixelRatio || 1, 2);
   view.w = w; view.h = h;
   cv.width = Math.round(w * view.dpr); cv.height = Math.round(h * view.dpr);
   cv.style.width = w + 'px'; cv.style.height = h + 'px';
-  view.s = Math.min(w / WORLD_W, h / WORLD_H);
-  view.ox = (w - WORLD_W * view.s) / 2; view.oy = (h - WORLD_H * view.s) / 2;
-  view.ui = clamp(Math.min(w / WORLD_W, h / WORLD_H) * 1.6, 0.72, 1.15);
+  const fit = Math.min(w / WORLD_W, h / WORLD_H), [y0, y1] = view.box || [0, WORLD_H], top = view.box ? view.top : 0;
+  view.s = Math.max(fit, Math.min(w / WORLD_W, (h - top) / (y1 - y0)) * view.k);
+  view.ox = (w - WORLD_W * view.s) / 2;
+  const mh = WORLD_H * view.s;
+  view.oy = mh <= h ? (h - mh) / 2 : clamp((h + top) / 2 - (y0 + y1) / 2 * view.s + view.dy, h - mh, 0);
+  view.ui = clamp(fit * 1.6, 0.72, 1.15);
   document.documentElement.style.setProperty('--s', view.ui.toFixed(3));
   bgCache.key = '';
 }
@@ -57,7 +64,7 @@ const toWorld = (px, py) => [(px - view.ox) / view.s, (py - view.oy) / view.s];
 /* blurred side fill + map, cached per size and map */
 const bgCache = { key: '', c: document.createElement('canvas') };
 function drawBackground(mapName) {
-  const key = mapName + view.w + 'x' + view.h + '@' + view.dpr;
+  const key = mapName + view.w + 'x' + view.h + '@' + view.dpr + ':' + view.s.toFixed(4) + ':' + view.oy.toFixed(1);
   const c = bgCache.c;
   if (bgCache.key !== key) {
     bgCache.key = key;

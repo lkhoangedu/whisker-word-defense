@@ -50,7 +50,7 @@ ENGLISH INSIDE THE ACTION
 • Answer to fire a skill: Big Freeze, Meteor, Catnip and more
 • Answer to stop island hazards: a blackout, an oil spill, a storm
 • Answer to break a boss's shield
-• Fill-in-the-gap questions on vocabulary, collocations, phrasal verbs and grammar, ten seconds each
+• Fill-in-the-gap questions on vocabulary, collocations, phrasal verbs and grammar, 15 to 20 seconds each
 • Six levels, A1 to C2, following IELTS and the Cambridge exams (FCE, CAE, CPE)
 
 A REAL TOWER DEFENSE GAME
@@ -96,7 +96,7 @@ Chuột, chất nhờn và rô-bốt đang kéo đến quán cà phê của bà 
 Whisker Word Defense là trò chơi thủ thành dạy từ vựng và ngữ pháp tiếng Anh. Không có bài kiểm tra trước mỗi lượt: câu hỏi xuất hiện đúng lúc cần, và trả lời đúng giúp những chú mèo ngay lập tức.
 
 • Trả lời để tung chiêu, ngăn thiên tai trên đảo, phá khiên của trùm
-• Câu hỏi điền từ: từ vựng, cụm từ, cụm động từ, ngữ pháp, 10 giây mỗi câu
+• Câu hỏi điền từ: từ vựng, cụm từ, cụm động từ, ngữ pháp, 15 đến 20 giây mỗi câu
 • Sáu trình độ từ A1 đến C2, theo IELTS và các kỳ thi Cambridge
 • Mười hai chú mèo, ghép hai chú giống nhau thành một chú mạnh hơn
 • Sáu hòn đảo theo chủ đề, mỗi đảo sáu màn chơi trên sáu bản đồ khác nhau

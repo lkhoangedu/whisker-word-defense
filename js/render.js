@@ -51,9 +51,32 @@ function render() {
   if (G.catSlowT > 0) edge('rgba(96,165,250,A)', 0.4);
   if (G.foeHasteT > 0 || G.foeRageT > 0) edge('rgba(248,113,113,A)', 0.45);
   if (G.foeInvT > 0) edge('rgba(253,186,116,A)', 0.55);
+  drawSpot();
   if (G.alarm > 0) { const a = 0.25 * (0.5 + 0.5 * Math.sin(B.t * 14)); const gr = g.createRadialGradient(640, 360, 260, 640, 360, 760); gr.addColorStop(0, 'rgba(239,68,68,0)'); gr.addColorStop(1, `rgba(239,68,68,${a})`); g.fillStyle = gr; g.fillRect(0, 0, WORLD_W, WORLD_H); }
   g.restore();
   if (B.flash > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,250,235,${B.flash * 0.6})`; g.fillRect(0, 0, cv.width, cv.height); }
+}
+
+/* tutorial spotlight: the map goes dim except where Mochi wants a tap (holes are joined, so two near spots make one) */
+let spotCv = null, spotA = 0, spotHoles = null, spotLast = 0;
+function drawSpot() {
+  let want = null;
+  if (TUT.active && TUT.spot && !wordOpen) { try { want = TUT.spot(); } catch (e) {} }
+  const now = performance.now(), dt = Math.min(0.1, (now - spotLast) / 1000); spotLast = now;
+  spotA = clamp(spotA + (want && want.length ? dt / 0.25 : -dt / 0.2), 0, 1);
+  if (want && want.length) spotHoles = want;
+  if (!spotA || !spotHoles) return;
+  if (!spotCv) { spotCv = document.createElement('canvas'); spotCv.width = 640; spotCv.height = 360; }
+  const c = spotCv.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, 640, 360);
+  c.fillStyle = 'rgba(30,16,42,0.5)'; c.fillRect(0, 0, 640, 360);
+  c.globalCompositeOperation = 'destination-out'; c.setTransform(0.5, 0, 0, 0.5, 0, 0);
+  for (const [x, y, r] of spotHoles) {
+    const gr = c.createRadialGradient(x, y, r * 0.7, x, y, r * 1.15);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.beginPath(); c.arc(x, y, r * 1.15, 0, Math.PI * 2); c.fill();
+  }
+  g.globalAlpha = spotA; g.drawImage(spotCv, 0, 0, WORLD_W, WORLD_H); g.globalAlpha = 1;
 }
 
 function bar(x, y, w, p, col) {

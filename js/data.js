@@ -246,6 +246,7 @@ function layoutOf(name, mirror) {
   return { ...L, paths: L.paths.map(P => P.map(mx)), pads: L.pads.map(mx), tunnels: L.tunnels.map(t => t.map(mx)) };
 }
 
+/* pads on a map entry: that map's own build spots (final world coordinates), moved close to its painted road. */
 /* cover: a painted thing lying over the road. [x1, y1, x2, y2] is a box, { e: [cx, cy, rx, ry] } an oval, a list of points any other shape. */
 function coverPoly(c) {
   if (c.e) { const [cx, cy, rx, ry] = c.e; return [...Array(16)].map((_, i) => [Math.round(cx + Math.cos(i * Math.PI / 8) * rx), Math.round(cy + Math.sin(i * Math.PI / 8) * ry)]); }
@@ -280,35 +281,35 @@ const HAZARDS = {
 const ISLANDS = [
   { id: 'home', name: 'Whisker Home', topic: 'Everyday English', icon: 'isl_home', color: '#f97316',
     maps: [{ map: 'h1', layout: 's', name: 'Sunny Flower Garden', ambient: 'petal', music: 'battle' }, { map: 'h2', layout: 'fork', name: 'Apple Orchard', ambient: 'leaf', music: 'battle' },
-      { map: 'h3', layout: 'hairpin', name: 'Windy Green Cliffs', ambient: 'wind', music: 'battle' }, { map: 'h4', layout: 'spiral', name: 'Firefly Swamp', ambient: 'bubble', music: 'night' },
-      { map: 'h5', layout: 'cross', name: 'Night Market', ambient: 'firefly', music: 'night' }, { map: 'h6', layout: 'gates', name: 'Grumble Castle', ambient: 'ember', music: 'night' }],
+      { map: 'h3', layout: 'hairpin', name: 'Windy Green Cliffs', pads: [[160, 510],[340, 240],[470, 240],[467, 444],[650, 500],[780, 500],[653, 334],[960, 250],[960, 420]], ambient: 'wind', music: 'battle' }, { map: 'h4', layout: 'spiral', name: 'Firefly Swamp', pads: [[140, 250],[320, 215],[622, 205],[954, 230],[958, 392],[946, 520],[740, 490],[520, 485],[330, 480]], ambient: 'bubble', music: 'night' },
+      { map: 'h5', layout: 'cross', name: 'Night Market', pads: [[330, 210],[330, 390],[510, 205],[510, 400],[680, 205],[746, 435],[930, 205],[930, 480],[990, 330]], ambient: 'firefly', music: 'night' }, { map: 'h6', layout: 'gates', name: 'Grumble Castle', pads: [[192, 442],[290, 265],[390, 125],[430, 465],[620, 315],[610, 455],[780, 270],[780, 470],[950, 390],[1130, 400],[697, 133]], ambient: 'ember', music: 'night' }],
     pools: [['mouse', 'shrew'], ['mouse', 'slime', 'shrew'], ['mouse', 'shrew', 'beetle', 'bubblemouse', 'slime'], ['mouse', 'crow', 'bubblemouse', 'drummer', 'beetle', 'shrew'],
       ['mouse', 'moth', 'drummer', 'crow', 'beetle', 'bubblemouse', 'slime'], ['mouse', 'beetle', 'crow', 'moth', 'drummer', 'shrew', 'bubblemouse', 'slime']],
     mid: 'chub', bosses: ['bigcheese', 'puddle', 'shellda', 'caw', 'dusty', 'king'], hazards: ['rain', 'catnap', 'cheese'] },
   { id: 'energy', name: 'Sparky Isle', topic: 'Energy', icon: 'isl_energy', color: '#eab308', music: 'm_energy',
-    maps: [{ map: 'energy1', layout: 'snake', name: 'Sunflower Solar Farm', ambient: 'petal', covers: [[[100, 298], [492, 298], [516, 380], [76, 380]]] }, { map: 'energyA', layout: 'rows', name: 'Windmill Park', ambient: 'petal', covers: [[[918, 594], [918, 520], [904, 496], [860, 486], [720, 486], [690, 520], [676, 560], [676, 594]]] },
-      { map: 'energy3', layout: 'detour', name: 'River Dam', ambient: 'bubble', covers: [[522, 310, 710, 426]] }, { map: 'energyB', layout: 'twin', name: 'Night Power Station', ambient: 'spark' },
-      { map: 'energy5', layout: 'gates', mirror: true, name: 'Rusty Oil Yard', ambient: 'ember' }, { map: 'energy6', layout: 'maze', name: 'Thunder Plant', ambient: 'spark', covers: [[687, 178, 840, 222], [387, 510, 540, 562]] }],
+    maps: [{ map: 'energy1', layout: 'snake', name: 'Sunflower Solar Farm', pads: [[262, 238],[300, 430],[598, 300],[598, 452],[782, 300],[782, 440],[1078, 248],[1042, 448],[818, 639]], ambient: 'petal', covers: [[[100, 298], [492, 298], [516, 380], [76, 380]]] }, { map: 'energyA', layout: 'rows', name: 'Windmill Park', pads: [[400, 442],[640, 442],[882, 426],[398, 231],[640, 247],[880, 247],[1130, 442],[150, 247],[1128, 230],[298, 619]], ambient: 'petal', covers: [[[918, 594], [918, 520], [904, 496], [860, 486], [720, 486], [690, 520], [676, 560], [676, 594]]] },
+      { map: 'energy3', layout: 'detour', name: 'River Dam', pads: [[330, 300],[330, 460],[510, 290],[710, 290],[510, 470],[710, 470],[890, 300],[890, 470],[1130, 300],[1100, 480],[616, 639]], ambient: 'bubble', covers: [[522, 310, 710, 426]] }, { map: 'energyB', layout: 'twin', name: 'Night Power Station', pads: [[290, 265],[290, 475],[538, 197],[540, 370],[538, 539],[790, 265],[790, 475],[920, 365],[1100, 270],[1100, 460]], ambient: 'spark' },
+      { map: 'energy5', layout: 'gates', mirror: true, name: 'Rusty Oil Yard', pads: [[1080, 454],[990, 265],[890, 125],[850, 465],[660, 315],[670, 455],[500, 270],[500, 470],[330, 390],[150, 400],[583, 133]], ambient: 'ember' }, { map: 'energy6', layout: 'maze', name: 'Thunder Plant', pads: [[210, 300],[210, 440],[380, 455],[540, 455],[540, 285],[760, 285],[760, 460],[990, 300],[988, 500],[1128, 340],[386, 128],[760, 112]], ambient: 'spark', covers: [[687, 178, 840, 222], [387, 510, 540, 562]] }],
     foes: ['sparkrat', 'oilblob', 'balloonmouse', 'batterybug'], mid: 'dynamo', boss: 'blackout', hazards: ['blackout', 'oilspill', 'surge'] },
   { id: 'environment', name: 'Green Leaf Isle', topic: 'Environment', icon: 'isl_environment', color: '#22c55e', music: 'm_environment',
-    maps: [{ map: 'environmentA', layout: 's', mirror: true, name: 'Clean-up Park', ambient: 'leaf' }, { map: 'environment2', layout: 'spiral', mirror: true, name: 'Recycling Yard', ambient: 'leaf' },
-      { map: 'environmentB', layout: 'loop', name: 'Smoggy Wasteland', ambient: 'smog' }, { map: 'environment4', layout: 'trident', name: 'Clean-up Beach', ambient: 'wind', covers: [[[548, 272], [600, 300], [628, 330], [622, 378], [470, 378], [466, 330], [495, 300]]] },
-      { map: 'environment5', layout: 'plaza', name: 'Stump Forest', ambient: 'leaf', covers: [[792, 94, 948, 184], [694, 518, 834, 606]] }, { map: 'environment6', layout: 'maze', mirror: true, name: 'Smog Factory', ambient: 'smog', covers: [[432, 140, 605, 232], [750, 478, 888, 582]] }],
+    maps: [{ map: 'environmentA', layout: 's', mirror: true, name: 'Clean-up Park', ambient: 'leaf' }, { map: 'environment2', layout: 'spiral', mirror: true, name: 'Recycling Yard', pads: [[1140, 250],[960, 215],[640, 245],[340, 230],[326, 388],[354, 512],[546, 514],[760, 485],[950, 480]], ambient: 'leaf' },
+      { map: 'environmentB', layout: 'loop', name: 'Smoggy Wasteland', pads: [[170, 270],[170, 450],[350, 290],[350, 430],[508, 440],[670, 290],[670, 430],[860, 270],[860, 450],[1050, 320]], ambient: 'smog' }, { map: 'environment4', layout: 'trident', name: 'Clean-up Beach', pads: [[130, 255],[148, 465],[378, 279],[550, 255],[720, 255],[378, 489],[548, 489],[718, 489],[988, 279],[952, 465]], ambient: 'wind', covers: [[[548, 272], [600, 300], [628, 330], [622, 378], [470, 378], [466, 330], [495, 300]]] },
+      { map: 'environment5', layout: 'plaza', name: 'Stump Forest', pads: [[140, 260],[330, 255],[330, 460],[530, 460],[548, 250],[732, 250],[760, 450],[984, 251],[990, 430],[1114, 414],[760, 655],[248, 639]], ambient: 'leaf', covers: [[792, 94, 948, 184], [694, 518, 834, 606]] }, { map: 'environment6', layout: 'maze', mirror: true, name: 'Smog Factory', ambient: 'smog', covers: [[432, 140, 605, 232], [750, 478, 888, 582]] }],
     foes: ['aciddrop', 'litterbug', 'bagghost', 'smogpuff'], mid: 'trashtitan', boss: 'smogsworth', hazards: ['heatwave', 'smog', 'acidrain'] },
   { id: 'geography', name: 'Rumble Peak Isle', topic: 'Geography', icon: 'isl_geography', color: '#f97316', music: 'm_geography',
-    maps: [{ map: 'geographyA', layout: 'stairs', name: 'Mountain Valley', ambient: 'wind' }, { map: 'geographyB', layout: 'diamond', name: 'Volcano Fields', ambient: 'ember' },
-      { map: 'geography2', layout: 'fork', name: 'Desert Canyon', ambient: 'wind' }, { map: 'geography4', layout: 'braid', name: 'Geyser Springs', ambient: 'bubble', covers: [[570, 272, 716, 338]] },
-      { map: 'geography5', layout: 'gates', name: 'Glacier Pass', ambient: 'wind' }, { map: 'geography6', layout: 'plaza', name: 'The Great Rift', ambient: 'ember', covers: [[[978, 96], [958, 58], [812, 52], [782, 80], [772, 140], [782, 186], [950, 196], [978, 172]], [[866, 560], [860, 520], [830, 500], [720, 498], [688, 522], [678, 570], [682, 612], [720, 630], [840, 628], [868, 600]]] }],
+    maps: [{ map: 'geographyA', layout: 'stairs', name: 'Mountain Valley', ambient: 'wind' }, { map: 'geographyB', layout: 'diamond', name: 'Volcano Fields', pads: [[192, 213],[430, 360],[300, 498],[718, 210],[638, 508],[860, 360],[990, 225],[1120, 225]], ambient: 'ember' },
+      { map: 'geography2', layout: 'fork', name: 'Desert Canyon', ambient: 'wind' }, { map: 'geography4', layout: 'braid', name: 'Geyser Springs', pads: [[190, 290],[190, 430],[474, 252],[458, 468],[806, 252],[798, 468],[1092, 250],[1092, 470],[458, 631],[818, 631]], ambient: 'bubble', covers: [[570, 272, 716, 338]] },
+      { map: 'geography5', layout: 'gates', name: 'Glacier Pass', pads: [[188, 442],[290, 265],[390, 125],[440, 477],[620, 315],[610, 455],[780, 270],[780, 470],[950, 390],[1130, 400],[697, 133]], ambient: 'wind' }, { map: 'geography6', layout: 'plaza', name: 'The Great Rift', pads: [[140, 260],[330, 255],[330, 460],[532, 448],[548, 254],[732, 262],[760, 450],[992, 247],[990, 430],[1110, 414],[760, 655],[252, 639]], ambient: 'ember', covers: [[[978, 96], [958, 58], [812, 52], [782, 80], [772, 140], [782, 186], [950, 196], [978, 172]], [[866, 560], [860, 520], [830, 500], [720, 498], [688, 522], [678, 570], [682, 612], [720, 630], [840, 628], [868, 600]]] }],
     foes: ['lavapup', 'geyserfrog', 'stormgull', 'boulder'], mid: 'rumbly', boss: 'quake', hazards: ['quakeH', 'eruption', 'flood'] },
   { id: 'biology', name: 'Bloom Lab Isle', topic: 'Biology', icon: 'isl_biology', color: '#ec4899', music: 'm_biology',
-    maps: [{ map: 'biology1', layout: 'snake', mirror: true, name: 'Giant Flower Meadow', ambient: 'petal', covers: [[[790, 360], [810, 317], [837, 290], [870, 285], [903, 307], [927, 343], [929, 383], [913, 390], [897, 360], [870, 347], [843, 350], [813, 373]]] }, { map: 'biologyA', layout: 'hairpin', mirror: true, name: 'Jungle Garden', ambient: 'petal' },
-      { map: 'biology3', layout: 'detour', mirror: true, name: 'Mushroom Grove', ambient: 'firefly', covers: [{ e: [672, 350, 108, 62] }] }, { map: 'biology4', layout: 'braid', mirror: true, name: 'Greenhouse Garden', ambient: 'leaf', covers: [[[591, 395], [591, 290], [603, 262], [640, 250], [677, 262], [690, 290], [690, 395], [672, 378], [640, 370], [608, 378]]] },
-      { map: 'biologyB', layout: 'pincer', name: 'Inside a Cell', ambient: 'bubble' }, { map: 'biology6', layout: 'gates', mirror: true, name: 'Mutant Swamp', ambient: 'bubble' }],
+    maps: [{ map: 'biology1', layout: 'snake', mirror: true, name: 'Giant Flower Meadow', pads: [[980, 250],[1018, 430],[682, 300],[682, 460],[498, 300],[498, 440],[198, 248],[238, 440],[458, 639]], ambient: 'petal', covers: [[[790, 360], [810, 317], [837, 290], [870, 285], [903, 307], [927, 343], [929, 383], [913, 390], [897, 360], [870, 347], [843, 350], [813, 373]]] }, { map: 'biologyA', layout: 'hairpin', mirror: true, name: 'Jungle Garden', pads: [[1120, 510],[940, 240],[810, 240],[813, 424],[630, 500],[500, 500],[503, 342],[320, 250],[320, 420]], ambient: 'petal' },
+      { map: 'biology3', layout: 'detour', mirror: true, name: 'Mushroom Grove', pads: [[950, 300],[950, 460],[770, 290],[570, 290],[770, 470],[570, 470],[390, 300],[390, 470],[150, 300],[136, 480],[732, 643]], ambient: 'firefly', covers: [{ e: [672, 350, 108, 62] }] }, { map: 'biology4', layout: 'braid', mirror: true, name: 'Greenhouse Garden', pads: [[1106, 290],[1118, 470],[822, 252],[822, 468],[458, 252],[458, 468],[188, 250],[188, 478],[818, 631],[458, 631]], ambient: 'leaf', covers: [[[591, 395], [591, 290], [603, 262], [640, 250], [677, 262], [690, 290], [690, 395], [672, 378], [640, 370], [608, 378]]] },
+      { map: 'biologyB', layout: 'pincer', name: 'Inside a Cell', pads: [[150, 250],[360, 300],[360, 450],[560, 355],[714, 460],[720, 355],[920, 300],[920, 450],[1130, 250]], ambient: 'bubble' }, { map: 'biology6', layout: 'gates', mirror: true, name: 'Mutant Swamp', pads: [[1088, 442],[990, 265],[890, 125],[848, 477],[660, 315],[670, 455],[500, 270],[500, 470],[330, 390],[150, 400],[583, 133]], ambient: 'bubble' }],
     foes: ['pollenbee', 'amoeba', 'shroom', 'snapper'], mid: 'baroness', boss: 'mutagen', hazards: ['pollen', 'mutation', 'spores'] },
   { id: 'technology', name: 'Robo Bay Isle', topic: 'Technology', icon: 'isl_technology', color: '#06b6d4', music: 'm_technology',
-    maps: [{ map: 'technology1', layout: 'stairs', mirror: true, name: 'Robot Workshop', ambient: 'spark' }, { map: 'technologyB', layout: 'cross', mirror: true, name: 'Circuit City', ambient: 'firefly' },
-      { map: 'technologyA', layout: 'fork', mirror: true, name: 'Tech Campus', ambient: 'spark' }, { map: 'technology4', layout: 'twin', mirror: true, name: 'Server Farm', ambient: 'spark' },
-      { map: 'technology5', layout: 'trident', mirror: true, name: 'Satellite Field', ambient: 'firefly', covers: [[652, 284, 780, 364]] }, { map: 'technology6', layout: 'plaza', name: 'The Motherboard', ambient: 'spark', covers: [[793, 92, 933, 177], [701, 515, 821, 598]] }],
+    maps: [{ map: 'technology1', layout: 'stairs', mirror: true, name: 'Robot Workshop', ambient: 'spark' }, { map: 'technologyB', layout: 'cross', mirror: true, name: 'Circuit City', pads: [[950, 210],[950, 390],[770, 205],[770, 400],[600, 205],[554, 491],[350, 205],[350, 480],[290, 330]], ambient: 'firefly' },
+      { map: 'technologyA', layout: 'fork', mirror: true, name: 'Tech Campus', ambient: 'spark' }, { map: 'technology4', layout: 'twin', mirror: true, name: 'Server Farm', pads: [[990, 265],[990, 475],[738, 197],[740, 370],[742, 543],[490, 265],[490, 475],[360, 365],[180, 270],[180, 460]], ambient: 'spark' },
+      { map: 'technology5', layout: 'trident', mirror: true, name: 'Satellite Field', pads: [[1132, 255],[1132, 465],[898, 279],[730, 255],[566, 279],[898, 489],[728, 489],[560, 465],[288, 279],[292, 441]], ambient: 'firefly', covers: [[652, 284, 780, 364]] }, { map: 'technology6', layout: 'plaza', name: 'The Motherboard', pads: [[140, 260],[330, 255],[330, 460],[528, 440],[548, 250],[732, 250],[734, 450],[990, 235],[990, 430],[1118, 410],[760, 655],[248, 639]], ambient: 'spark', covers: [[793, 92, 933, 177], [701, 515, 821, 598]] }],
     foes: ['robomouse', 'glitchbug', 'dronefly', 'trojan'], mid: 'mecha', boss: 'cheddar', hazards: ['glitch', 'virus', 'overclock'] }
 ];
 /* islands still being painted (shown as "coming soon" on the sea map) */
@@ -336,7 +337,7 @@ const TUNE = {
     { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 1150, mid: [740, 1180], par: 255 },
     { hp: [1.51, 1.51, 1.59, 2.09, 2.93, 3.09, 3.24, 3.8, 5.14, 7.2], boss: 3230, mid: [560, 750], par: 375 },
     { hp: [1.56, 1.56, 1.89, 2.13, 2.36, 3.13, 3.88, 4.17, 4.46, 6.25, 8.75, 11.5], boss: 2480, mid: [410, 620], par: 470 },
-    { hp: [1.67, 1.67, 1.67, 2.34, 3.27, 3.6, 3.71, 4.07, 4.88, 6.24, 7.98, 10.2, 12.3, 13.3], boss: 4750, mid: [650, 4150], par: 525 },
+    { hp: [1.54, 1.54, 1.54, 2.15, 3.01, 3.31, 3.41, 3.74, 4.49, 5.74, 7.34, 9.36, 11.3, 12.2], boss: 3980, mid: [620, 3950], par: 525 },
     { hp: [2.02, 2.02, 2.17, 2.77, 3.41, 4.11, 5.53, 7.29, 7.55, 7.55, 7.55, 7.55, 10.6, 14.8, 20.7, 28.5], boss: 14100, mid: [2170, 4160], par: 630 },
     { hp: [2.1, 2.1, 2.1, 2.1, 2.9, 4.02, 4.92, 5.04, 5.04, 5.04, 5.04, 5.04, 5.19, 7.05, 9.88, 13.8, 19.4, 25.9], boss: 19030, mid: [580, 310], par: 675 }
   ],
@@ -445,7 +446,7 @@ function makeStage(ii, s) {
   let par = 45;
   rounds.forEach(g => { let t = 0.4, prev = 0.4; g.forEach(x => { const st = x.sync ? prev : t; prev = st; t = Math.max(t, st + x.n * x.gap + 1.3); }); par += t + 13; });
   const st = { ii, s, isl, id: isl.id + '-' + (s + 1), name: m.name, cefr: CEFR[s], map: m.map, music: m.music || isl.music, ambient: m.ambient, coins: START_COINS[s], hearts: 20,
-    paths: lay.paths, pads: lay.pads, tunnels: lay.tunnels, covers: (m.covers || []).map(coverPoly), rounds, mids, hazRounds, scRounds, quizRound, par: Math.round(par / 5) * 5, boss: bossType, mid: mids.length ? isl.mid : null, pool };
+    paths: lay.paths, pads: m.pads || lay.pads, basePads: lay.pads, tunnels: lay.tunnels, covers: (m.covers || []).map(coverPoly), rounds, mids, hazRounds, scRounds, quizRound, par: Math.round(par / 5) * 5, boss: bossType, mid: mids.length ? isl.mid : null, pool };
   const T = (TUNE[isl.id] || [])[s] || {};
   st.hpr = T.hp && T.hp.length === R ? T.hp : rounds.map((_, r) => +(HPM[s] * Math.pow(1.15, r)).toFixed(2));
   st.bossHp = T.boss || FINAL_HP[s];
@@ -464,9 +465,12 @@ const QUIPS = ['Meow-velous!', 'Purr-fect!', 'Hiss!', 'Paws off!', 'Yarn-tastic!
 
 /* Mentor lines (short: about 8 words) */
 const MOCHI = {
-  hello: 'Mice want our café cakes!', tapPad: 'Tap the glowing spot!', pickArcher: 'Pick Yarn Archer!', confirm: 'Tap again to build!',
-  flag: 'Tap the flag to start!', coins: 'Yay! Foes drop fish coins.', guards: 'Kitten Guards block the road!', pickGuard: 'Pick Kitten Guards!',
-  another: 'Now buy one more Archer!', drag: 'Drag one Archer onto its twin!', merged: 'Two twins make one stronger cat!', go: 'Tap the flag. You’ve got this!',
+  hello: 'Mice want our café cakes! Stop them!', tapPad: 'Tap the glowing spot!', pickArcher: 'Pick Yarn Archer!', confirm: 'Tap again to build!',
+  flag: 'Tap the flag to start!', coins: 'Foes drop fish coins. Spend them on cats!', guards: 'Kitten Guards block the road. Tap here!', pickGuard: 'Pick Kitten Guards!',
+  another: 'Buy one more Archer here!', drag: 'Drag one Archer onto its twin!', merged: 'Twins merge into one stronger cat!', go: 'Tap the flag. You’ve got this!',
+  english: 'English questions give coins and power!', askRight: 'Right answers win coins and power!', askWrong: 'Oops! Wrong answers help the mice. Try again!', askWrong2: 'Wrong answers help the mice. Be careful!',
+  tipGap: 'Tap the word that fits the gap.', tipTime: 'Answer before the green bar runs out!', tipSay: 'Tap 🔊 to hear the sentence.',
+  skillTap: 'is ready! Tap it!', skillAim: 'Now tap the road by the mice!', recharge: 'Skills recharge. Watch the circle!', shieldSub: 'A right answer breaks it!', firstQ: 'Your first English question!',
   gold: 'Golden mouse! Catch it!', meteor: 'Tap Meteor, then tap the road!', hero: 'Tap the Captain, then tap the road.', nap: 'Nap Time puts foes to sleep!',
   gift: 'A gift! Tap it!', merge4: 'Merge ★★★ twins for Mastery!',
   buy: 'You have coins! Tap a spot to buy a cat.', merge: 'Twins! Drag one onto the other.', train: 'Tap a cat, then ⬆️ to train it.',
