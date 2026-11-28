@@ -18,8 +18,8 @@ const CATS = {
     masteries: [{ id: 'sniper', name: 'Sniper Purr', icon: '🎯', line: 'Long range. Every 4th shot: CRIT ×4.' }, { id: 'storm', name: 'Yarn Storm', icon: '🌧️', line: 'Every 4s: rains 8 yarn balls.' }]
   },
   guard: {
-    name: 'Kitten Guards', cost: 70, color: '#c2410c', role: 'Blocks', roleIcon: '🛡️', air: false, dmgType: 'phys',
-    line: 'Kittens block the road.', dmg: 6, rate: 0.9, range: 120, kittens: [2, 2, 3, 3], kittenHp: [70, 150, 300, 600],
+    name: 'Kitten Guards', cost: 50, color: '#c2410c', role: 'Blocks', roleIcon: '🛡️', air: false, dmgType: 'phys',
+    line: 'The Commander sends kittens to block the road.', dmg: 6, rate: 0.9, range: 120, kittens: [2, 2, 3, 3], kittenHp: [70, 150, 300, 600],
     skill3: { name: 'Shield Wall', line: 'Kittens take 40% less damage.' },
     masteries: [{ id: 'knight', name: 'Knight Paws', icon: '⚔️', line: 'Huge HP. Three brave knights.' }, { id: 'ninja', name: 'Ninja Paws', icon: '🥷', line: 'Dodge hits. Throw stars at flyers.' }]
   },
@@ -36,49 +36,49 @@ const CATS = {
     masteries: [{ id: 'stormcaller', name: 'Storm Caller', icon: '🌩️', line: 'Every 6s: a giant thunder strike.' }, { id: 'spark', name: 'Spark Wizard', icon: '✨', line: 'Chains to 6 foes, faster.' }]
   },
   bell: {
-    name: 'Bell Cat', cost: 70, color: '#fbbf24', role: 'Support', roleIcon: '🔔', air: false, dmgType: 'none',
-    line: 'Cheers up its nearest cats: faster attacks.', range: 0, buff: [0.2, 0.3, 0.4, 0.5], links: [2, 2, 3, 4],
+    name: 'Bell Cat', cost: 75, color: '#fbbf24', role: 'Support', roleIcon: '🔔', air: false, dmgType: 'none',
+    line: 'Cheers up its nearest cats: faster attacks.', line2: 'Two bells on one cat: the second adds half.', range: 0, buff: [0.2, 0.3, 0.4, 0.5], links: [2, 2, 3, 4],
     skill3: { name: 'Coin Chime', line: 'Cheers 3 cats. Their kills drop +2 coins.' },
     masteries: [{ id: 'lucky', name: 'Lucky Bell', icon: '🍀', line: '+50% coins. Cheered cats can crit.' }, { id: 'drum', name: 'War Drum', icon: '🥁', line: 'Cheered cats: much faster, stronger.' }]
   },
   frost: {
-    name: 'Frost Fairy', cost: 85, color: '#7dd3fc', role: 'Slows', roleIcon: '❄️', air: true, dmgType: 'magic',
+    name: 'Frost Fairy', cost: 100, color: '#7dd3fc', role: 'Slows', roleIcon: '❄️', air: true, dmgType: 'magic',
     line: 'Icy shots slow foes down.', dmg: 8, rate: 1.05, range: 150, slow: [0.55, 0.5, 0.45, 0.4],
     skill3: { name: 'Deep Freeze', line: 'Every 5th shot freezes a foe solid.' },
     masteries: [{ id: 'blizzard', name: 'Blizzard', icon: '🌨️', line: 'Every 7s: freezes all foes in range.' }, { id: 'shatter', name: 'Ice Shatter', icon: '💎', line: 'Slowed foes take huge damage.' }]
   },
   cannon: {
-    name: 'Captain Boom', cost: 110, color: '#b45309', role: 'Big boom', roleIcon: '💣', air: false, dmgType: 'phys',
+    name: 'Captain Boom', cost: 140, color: '#b45309', role: 'Big boom', roleIcon: '💣', air: false, dmgType: 'phys',
     line: 'Slow, heavy, long-range cannon.', dmg: 52, rate: 3.0, range: 240, splash: 72,
     skill3: { name: 'Shrapnel', line: 'Blasts stun foes for a moment.' },
     masteries: [{ id: 'mortar', name: 'Mega Mortar', icon: '🚀', line: 'Huge range and blast.' }, { id: 'twin', name: 'Twin Cannons', icon: '💥', line: 'Fires two cannonballs.' }]
   },
   ninja: {
-    name: 'Shadow Paw', cost: 100, color: '#6b7280', role: 'Fast', roleIcon: '🥷', air: true, dmgType: 'phys', trueSight: true,
+    name: 'Shadow Paw', cost: 120, color: '#6b7280', role: 'Fast', roleIcon: '🥷', air: true, dmgType: 'phys', trueSight: true,
     line: 'Very fast stars. Never misses sneaky foes.', dmg: 9, rate: 0.36, range: 135,
     skill3: { name: 'Backstab', line: 'Triple damage to stunned or slowed foes.' },
     masteries: [{ id: 'shadow', name: 'Shadow Clone', icon: '👥', line: 'Throws at two foes at once.' }, { id: 'poison', name: 'Poison Star', icon: '☠️', line: 'Stars poison foes over time.' }]
   },
   rock: {
-    name: 'Rockstar Cat', cost: 105, color: '#a855f7', role: 'Sound wave', roleIcon: '🎸', air: true, dmgType: 'magic',
+    name: 'Rockstar Cat', cost: 130, color: '#a855f7', role: 'Sound wave', roleIcon: '🎸', air: true, dmgType: 'magic',
     line: 'Loud chords hit every foe around.', dmg: 15, rate: 1.6, range: 130,
     skill3: { name: 'Power Chord', line: 'Every 4th chord stuns foes.' },
     masteries: [{ id: 'metal', name: 'Heavy Metal', icon: '🤘', line: 'Much louder. Pushes foes back.' }, { id: 'lullaby', name: 'Lullaby', icon: '🎵', line: 'Chords slow foes a lot.' }]
   },
   fortune: {
-    name: 'Fortune Cat', cost: 90, color: '#eab308', role: 'Coins', roleIcon: '🪙', air: true, dmgType: 'phys',
+    name: 'Fortune Cat', cost: 110, color: '#eab308', role: 'Coins', roleIcon: '🪙', air: true, dmgType: 'phys',
     line: 'Waves in free coins every few seconds.', dmg: 8, rate: 1.3, range: 140, income: [5, 9, 15, 24], incomeT: 9,
     skill3: { name: 'Lucky Paw', line: 'Foes it hits drop +40% coins.' },
     masteries: [{ id: 'jackpot', name: 'Jackpot', icon: '🎰', line: 'Sometimes: a huge coin shower.' }, { id: 'banker', name: 'Cat Bank', icon: '🏦', line: 'Each round: +8% of your coins.' }]
   },
   astro: {
-    name: 'Astro Cat', cost: 130, color: '#22d3ee', role: 'Laser', roleIcon: '🚀', air: true, dmgType: 'magic',
+    name: 'Astro Cat', cost: 170, color: '#22d3ee', role: 'Laser', roleIcon: '🚀', air: true, dmgType: 'magic',
     line: 'Laser grows stronger on one target. Boss killer.', dmg: 6, rate: 0.2, range: 185, ramp: 3.5,
     skill3: { name: 'Overheat', line: 'Laser ramps up much higher.' },
     masteries: [{ id: 'orbital', name: 'Orbital Strike', icon: '🛰️', line: 'Every 9s: blasts the strongest foe.' }, { id: 'prism', name: 'Prism Beam', icon: '🔺', line: 'Beam splits to two more foes.' }]
   },
   dragon: {
-    name: 'Ember Dragon Cat', cost: 150, color: '#ef4444', role: 'Fire', roleIcon: '🔥', air: true, dmgType: 'magic',
+    name: 'Ember Dragon Cat', cost: 200, color: '#ef4444', role: 'Fire', roleIcon: '🔥', air: true, dmgType: 'magic',
     line: 'Breathes fire on every foe in front.', dmg: 9, rate: 0.3, range: 125,
     skill3: { name: 'Wildfire', line: 'Burning foes spread fire when they pop.' },
     masteries: [{ id: 'inferno', name: 'Inferno', icon: '🌋', line: 'Wider, hotter flames.' }, { id: 'phoenix', name: 'Phoenix Wave', icon: '🦅', line: 'Every 10s: a wave of fire down the road.' }]
@@ -89,16 +89,16 @@ const catImg = (t, rank = 0) => t + (rank + 1);
 
 const HERO = { name: 'Captain Whiskers', img: 'hero', hp: 420, dmg: 24, rate: 0.8, speed: 125, line: 'Tap him, then tap the road.', pounceCd: 9, pounceDmg: 90, respawn: 12 };
 
-/* ---------- Skills (pick up to 3 per game). An English answer turns each into its MEGA version. ---------- */
+/* ---------- Skills (pick up to 3 per game). Each one needs a right English answer to fire. ---------- */
 const SKILLS = {
-  meteor:  { name: 'Meteor', img: 'meteor', cd: 70, aim: true, line: 'Tap the road: a big boom.', mega: 'Three meteors that burn.' },
-  nap:     { name: 'Nap Time', img: 'moon', cd: 95, line: 'All foes fall asleep.', mega: 'Longer nap, extra damage.' },
-  catnip:  { name: 'Catnip Party', img: 'i_catnip', cd: 80, line: 'All cats attack 60% faster.', mega: 'Lasts twice as long.' },
-  yarn:    { name: 'Sticky Yarn', img: 'i_web', cd: 55, aim: true, line: 'Tap the road: a web that slows.', mega: 'Bigger web that holds foes.' },
-  rush:    { name: 'Kitten Rush', img: 'i_horn', cd: 75, line: 'Brave kittens charge up the road.', mega: 'Twice as many kittens.' },
-  tornado: { name: 'Whirlwind', img: 'i_tornado', cd: 80, aim: true, line: 'Tap the road: blows foes back.', mega: 'Bigger, and it hurts.' },
-  fish:    { name: 'Lucky Fish', img: 'i_fish', cd: 90, line: 'Double coins for a while.', mega: 'Lasts much longer.' },
-  thunder: { name: 'Thunder Purr', img: 'i_storm', cd: 85, line: 'Zaps and stuns every foe.', mega: 'Harder zap, longer stun.' }
+  meteor:  { name: 'Meteor', img: 'meteor', cd: 70, aim: true, line: 'Tap the road: three burning meteors.' },
+  nap:     { name: 'Nap Time', img: 'moon', cd: 95, line: 'All foes sleep and take extra damage.' },
+  catnip:  { name: 'Catnip Party', img: 'i_catnip', cd: 80, line: 'All cats attack 60% faster.' },
+  yarn:    { name: 'Sticky Yarn', img: 'i_web', cd: 55, aim: true, line: 'Tap the road: a big web holds foes.' },
+  rush:    { name: 'Kitten Rush', img: 'i_horn', cd: 75, line: 'Brave kittens charge up the road.' },
+  tornado: { name: 'Whirlwind', img: 'i_tornado', cd: 80, aim: true, line: 'Tap the road: blows foes back, and hurts.' },
+  fish:    { name: 'Lucky Fish', img: 'i_fish', cd: 90, line: 'Double coins for a while.' },
+  thunder: { name: 'Thunder Purr', img: 'i_storm', cd: 85, line: 'Zaps and stuns every foe.' }
 };
 const SKILL_ORDER = ['meteor', 'nap', 'catnip', 'yarn', 'rush', 'tornado', 'fish', 'thunder'];
 
@@ -204,24 +204,24 @@ function layoutOf(name, mirror) {
 
 /* ---------- Island hazards: answer right to stop them ---------- */
 const HAZARDS = {
-  rain:      { name: 'Rain Shower', icon: '🌧️', ask: 'Stop the rain!', bad: 'Wet paws! Cats attack slower.', fx: 'catSlow', v: 0.65, dur: 8, tint: 'rgba(96,165,250,.16)' },
-  catnap:    { name: 'Catnap Time', icon: '😴', ask: 'Keep the cats awake!', bad: 'Three cats fell asleep!', fx: 'sleepCats', n: 3, dur: 6 },
-  cheese:    { name: 'Cheese Smell', icon: '🧀', ask: 'Close the cheese jar!', bad: 'Mice smell cheese. They run!', fx: 'foeHaste', v: 1.4, dur: 7 },
-  blackout:  { name: 'Blackout', icon: '🔌', ask: 'Keep the lights on!', bad: 'Lights out! Cats can’t see far.', fx: 'dark', v: 0.6, dur: 9 },
-  oilspill:  { name: 'Oil Spill', icon: '🛢️', ask: 'Stop the oil leak!', bad: 'Slippery road! Foes slide faster.', fx: 'foeHaste', v: 1.45, dur: 8, tint: 'rgba(30,20,40,.18)' },
+  rain:      { name: 'Rain Shower', icon: '🌧️', ask: 'Stop the rain!', bad: 'Wet paws! Cats attack slower.', fx: 'catSlow', v: 0.65, dur: 10, tint: 'rgba(96,165,250,.16)' },
+  catnap:    { name: 'Catnap Time', icon: '😴', ask: 'Keep the cats awake!', bad: 'Three cats fell asleep!', fx: 'sleepCats', n: 3, dur: 10 },
+  cheese:    { name: 'Cheese Smell', icon: '🧀', ask: 'Close the cheese jar!', bad: 'Mice smell cheese. They run!', fx: 'foeHaste', v: 1.3, dur: 10 },
+  blackout:  { name: 'Blackout', icon: '🔌', ask: 'Keep the lights on!', bad: 'Lights out! Cats can’t see far.', fx: 'dark', v: 0.6, dur: 10 },
+  oilspill:  { name: 'Oil Spill', icon: '🛢️', ask: 'Stop the oil leak!', bad: 'Slippery road! Foes slide faster.', fx: 'foeHaste', v: 1.35, dur: 10, tint: 'rgba(30,20,40,.18)' },
   surge:     { name: 'Power Surge', icon: '⚡', ask: 'Switch off the surge!', bad: 'Every foe gets a power shield!', fx: 'foeShield', n: 3 },
-  heatwave:  { name: 'Heatwave', icon: '🥵', ask: 'Cool things down!', bad: 'Too hot! Cats attack slower.', fx: 'catSlow', v: 0.6, dur: 9, tint: 'rgba(251,146,60,.18)' },
-  smog:      { name: 'Smog Cloud', icon: '🌫️', ask: 'Blow the smog away!', bad: 'Thick smog! Cats can’t see far.', fx: 'fog', v: 0.65, dur: 9 },
+  heatwave:  { name: 'Heatwave', icon: '🥵', ask: 'Cool things down!', bad: 'Too hot! Cats attack slower.', fx: 'catSlow', v: 0.6, dur: 10, tint: 'rgba(251,146,60,.18)' },
+  smog:      { name: 'Smog Cloud', icon: '🌫️', ask: 'Blow the smog away!', bad: 'Thick smog! Cats can’t see far.', fx: 'fog', v: 0.65, dur: 10 },
   acidrain:  { name: 'Acid Rain', icon: '☔', ask: 'Stop the acid rain!', bad: 'Kittens and the Captain are hurt!', fx: 'hurtUnits', v: 0.6, tint: 'rgba(163,230,53,.16)', dur: 4 },
-  quakeH:    { name: 'Earthquake', icon: '🌋', ask: 'Calm the ground!', bad: 'The ground shakes. Cats are dizzy!', fx: 'dizzyAll', dur: 3.5 },
-  eruption:  { name: 'Eruption', icon: '☄️', ask: 'Plug the volcano!', bad: 'Lava bombs! Three cats are stuck.', fx: 'freezeCats', n: 3, dur: 6, look: 'lava' },
-  flood:     { name: 'Flash Flood', icon: '🌊', ask: 'Hold back the flood!', bad: 'The flood carries foes forward!', fx: 'foeHaste', v: 1.5, dur: 7, tint: 'rgba(56,189,248,.2)' },
-  pollen:    { name: 'Pollen Cloud', icon: '🤧', ask: 'Clear the pollen!', bad: 'Achoo! Four cats can’t stop sneezing.', fx: 'dizzyCats', n: 4, dur: 5, tint: 'rgba(253,224,71,.14)' },
+  quakeH:    { name: 'Earthquake', icon: '🌋', ask: 'Calm the ground!', bad: 'The ground shakes. Four cats are dizzy!', fx: 'dizzyAll', n: 4, dur: 10 },
+  eruption:  { name: 'Eruption', icon: '☄️', ask: 'Plug the volcano!', bad: 'Lava bombs! Three cats are stuck.', fx: 'freezeCats', n: 3, dur: 10, look: 'lava' },
+  flood:     { name: 'Flash Flood', icon: '🌊', ask: 'Hold back the flood!', bad: 'The flood carries foes forward!', fx: 'foeHaste', v: 1.35, dur: 10, tint: 'rgba(56,189,248,.2)' },
+  pollen:    { name: 'Pollen Cloud', icon: '🤧', ask: 'Clear the pollen!', bad: 'Achoo! Four cats can’t stop sneezing.', fx: 'dizzyCats', n: 4, dur: 10, tint: 'rgba(253,224,71,.14)' },
   mutation:  { name: 'Mutation', icon: '🧬', ask: 'Stop the mutation!', bad: 'Foes mutate: bigger and tougher!', fx: 'grow', v: 1.4 },
   spores:    { name: 'Spore Bloom', icon: '🍄', ask: 'Stop the spores!', bad: 'Spores heal every foe!', fx: 'healAll', v: 0.5 },
-  glitch:    { name: 'Robot Glitch', icon: '👾', ask: 'Fix the glitch!', bad: 'Three cats are glitched!', fx: 'freezeCats', n: 3, dur: 6, look: 'glitch' },
+  glitch:    { name: 'Robot Glitch', icon: '👾', ask: 'Fix the glitch!', bad: 'Three cats are glitched!', fx: 'freezeCats', n: 3, dur: 10, look: 'glitch' },
   virus:     { name: 'Coin Virus', icon: '🦠', ask: 'Stop the virus!', bad: 'The virus ate some coins!', fx: 'coins', v: 0.25 },
-  overclock: { name: 'Overclock', icon: '⏩', ask: 'Cool the machines!', bad: 'Overclocked! Foes move much faster.', fx: 'foeHaste', v: 1.6, dur: 6 }
+  overclock: { name: 'Overclock', icon: '⏩', ask: 'Cool the machines!', bad: 'Overclocked! Foes move much faster.', fx: 'foeHaste', v: 1.45, dur: 10 }
 };
 
 /* ---------- Islands ----------
@@ -272,52 +272,52 @@ const FINAL_HP = [1000, 2300, 3700, 5400, 7600, 10500];
 /*TUNE-BEGIN*/
 const TUNE = {
   home: [
-    { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 2800, mid: [1230, 1970], par: 350 },
-    { hp: [1.67, 1.76, 2.09, 2.81, 3.79, 4.63, 5.15, 6.46, 8.14, 9.58], boss: 5370, mid: [760, 1210], par: 360 },
-    { hp: [2.12, 2.38, 2.78, 2.94, 3.46, 4.41, 5.62, 7.28, 9.69, 13, 16.7, 20.4], boss: 14280, mid: [860, 1080], par: 560 },
-    { hp: [3.88, 3.92, 4.3, 6.01, 7.96, 8.78, 9.51, 10.6, 12.4, 17.3, 23.6, 27.5, 29.4, 29.8], boss: 21990, mid: [1650, 5720], par: 610 },
-    { hp: [5.05, 5.05, 5.05, 6.19, 6.88, 7.25, 10.2, 14.2, 16.3, 17.4, 20.8, 23.9, 31.6, 42, 55, 67.9], boss: 62840, mid: [1510, 6910], par: 715 },
-    { hp: [4.17, 4.17, 4.17, 4.17, 5.62, 7.86, 10.4, 12.3, 13.4, 13.4, 13.4, 13.4, 14.7, 20.6, 28.8, 33.8, 33.8, 40.8], boss: 49620, mid: [1590, 4350], par: 720 }
+    { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 2800, mid: [1230, 1970], par: 265 },
+    { hp: [1.67, 1.76, 2.09, 2.81, 3.79, 4.63, 5.15, 6.46, 8.14, 9.58], boss: 5370, mid: [760, 1210], par: 370 },
+    { hp: [2.12, 2.38, 2.78, 2.94, 3.46, 4.41, 5.62, 7.28, 9.69, 13, 16.7, 20.4], boss: 14280, mid: [860, 1080], par: 510 },
+    { hp: [3.28, 3.32, 3.64, 5.09, 6.73, 7.43, 8.05, 8.95, 10.5, 14.7, 20, 23.3, 24.9, 25.3], boss: 16120, mid: [1490, 5180], par: 580 },
+    { hp: [5.05, 5.05, 5.05, 6.19, 6.88, 7.25, 10.2, 14.2, 16.3, 17.4, 20.8, 23.9, 31.6, 42, 55, 67.9], boss: 56560, mid: [1510, 6910], par: 650 },
+    { hp: [3.53, 3.53, 3.53, 3.53, 4.76, 6.65, 8.8, 10.4, 11.3, 11.3, 11.3, 11.3, 12.4, 17.4, 24.4, 28.6, 28.6, 34.6], boss: 44900, mid: [1440, 3930], par: 680 }
   ],
   energy: [
-    { hp: [3.1, 3.1, 3.1, 3.1, 3.1, 3.13, 3.74, 4.68], boss: 1870, mid: [620, 990], par: 305 },
-    { hp: [2.6, 2.62, 2.67, 2.79, 3.58, 4.78, 6.48, 8.82, 11.3, 12.9], boss: 7700, mid: [770, 1230], par: 450 },
-    { hp: [4.6, 4.6, 5.38, 7.53, 9.46, 12.1, 13.8, 14.4, 17.8, 23.8, 29.7, 33.6], boss: 24210, mid: [2420, 3030], par: 580 },
-    { hp: [3.66, 3.76, 3.87, 3.91, 4.72, 5.76, 7.74, 9.76, 13.4, 15.8, 17.4, 21, 24.9, 27.6], boss: 22720, mid: [980, 5260], par: 610 },
-    { hp: [3.22, 3.64, 4.63, 5.74, 6.37, 7.67, 10.1, 11.7, 12.1, 14.3, 15.9, 19.6, 24.2, 27.3, 30.8, 33.2], boss: 31440, mid: [1550, 5170], par: 725 },
-    { hp: [2.98, 3.33, 4.66, 6.27, 7.14, 8, 9.72, 12.7, 15, 15.2, 18.2, 25.5, 31.4, 33.6, 34.7, 35.6, 36.8, 41.7], boss: 39210, mid: [1720, 8770], par: 815 }
+    { hp: [3.1, 3.1, 3.1, 3.1, 3.1, 3.13, 3.74, 4.68], boss: 1870, mid: [620, 990], par: 290 },
+    { hp: [2.6, 2.62, 2.67, 2.79, 3.58, 4.78, 6.48, 8.82, 11.3, 12.9], boss: 7700, mid: [770, 1230], par: 375 },
+    { hp: [3.89, 3.89, 4.55, 6.38, 8, 10.3, 11.7, 12.2, 15.1, 20.1, 25.1, 28.5], boss: 21910, mid: [2190, 2740], par: 545 },
+    { hp: [3.37, 3.46, 3.56, 3.6, 4.34, 5.3, 7.12, 8.98, 12.3, 14.5, 16, 19.4, 22.9, 25.4], boss: 21620, mid: [930, 5000], par: 570 },
+    { hp: [2.86, 3.25, 4.12, 5.12, 5.68, 6.85, 9.03, 10.4, 10.7, 12.7, 14.2, 17.4, 21.6, 24.3, 27.5, 29.6], boss: 23770, mid: [1450, 4820], par: 690 },
+    { hp: [2.9, 3.24, 4.54, 6.1, 6.94, 7.79, 9.46, 12.4, 14.6, 14.8, 17.7, 24.8, 30.5, 32.8, 33.8, 34.6, 35.9, 40.6], boss: 31250, mid: [1690, 8620], par: 795 }
   ],
   environment: [
     { hp: [2.36, 2.36, 2.57, 2.68, 2.98, 3.16, 3.38, 3.4], boss: 990, mid: [600, 950], par: 300 },
-    { hp: [1.84, 1.94, 2.08, 2.15, 2.16, 2.3, 2.99, 4.14, 5.48, 6.45], boss: 3610, mid: [430, 690], par: 360 },
-    { hp: [3.62, 3.76, 3.98, 3.98, 3.98, 4.93, 5.72, 5.9, 7.16, 7.9, 8.02, 9.8], boss: 7060, mid: [990, 1270], par: 465 },
-    { hp: [4.73, 4.73, 5.38, 5.86, 5.86, 5.86, 6.69, 7.79, 10.9, 15.3, 21.4, 25.6, 31.4, 36.5], boss: 32120, mid: [1170, 4880], par: 580 },
-    { hp: [4.9, 4.9, 5.84, 7.07, 7.35, 7.82, 7.95, 8.5, 9.37, 13.1, 17.1, 18.7, 22.2, 24.5, 29.4, 35.9], boss: 36360, mid: [1520, 5320], par: 680 },
-    { hp: [4.83, 4.83, 5.77, 6.8, 7.47, 7.87, 8.39, 9.95, 13.3, 17.6, 21.2, 22.8, 22.8, 22.8, 23.3, 30.9, 40.9, 47], boss: 58280, mid: [1630, 7550], par: 780 }
+    { hp: [1.84, 1.94, 2.08, 2.15, 2.16, 2.3, 2.99, 4.14, 5.48, 6.45], boss: 3610, mid: [430, 690], par: 345 },
+    { hp: [3.62, 3.76, 3.98, 3.98, 3.98, 4.93, 5.72, 5.9, 7.16, 7.9, 8.02, 9.8], boss: 7060, mid: [990, 1270], par: 445 },
+    { hp: [4.65, 4.65, 5.3, 5.77, 5.77, 5.77, 6.58, 7.67, 10.7, 15, 21, 25.2, 30.9, 35.9], boss: 31820, mid: [1160, 4830], par: 565 },
+    { hp: [4.82, 4.82, 5.75, 6.96, 7.23, 7.7, 7.83, 8.37, 9.23, 12.9, 16.8, 18.4, 21.9, 24.1, 28.9, 35.4], boss: 36020, mid: [1510, 5270], par: 630 },
+    { hp: [4.76, 4.76, 5.68, 6.7, 7.35, 7.75, 8.26, 9.8, 13.1, 17.4, 20.9, 22.5, 22.5, 22.5, 22.9, 30.4, 40.3, 46.3], boss: 51960, mid: [1610, 7480], par: 785 }
   ],
   geography: [
-    { hp: [2.4, 2.4, 2.98, 3.58, 3.64, 3.64, 3.85, 4.66], boss: 1680, mid: [730, 1170], par: 265 },
-    { hp: [1.9, 1.9, 2.49, 3.16, 3.38, 3.54, 4.96, 6.95, 9.11, 10.2], boss: 4280, mid: [700, 1120], par: 345 },
-    { hp: [3.51, 3.51, 4.16, 4.91, 5.4, 6.16, 6.47, 6.47, 6.47, 6.47, 8.78, 11.2], boss: 6290, mid: [1320, 1850], par: 415 },
-    { hp: [5.05, 5.16, 6.22, 7.75, 7.75, 7.75, 7.75, 7.75, 9.86, 11.7, 12.7, 16.8, 21.9, 27.9], boss: 17880, mid: [1550, 3740], par: 670 },
-    { hp: [4.18, 4.18, 5.85, 8.05, 9.56, 10.1, 10.3, 12.6, 15, 16.2, 16.5, 17.1, 18.5, 18.5, 18.5, 21.7], boss: 21700, mid: [2160, 5650], par: 755 },
-    { hp: [4.5, 4.76, 6.59, 8.81, 10.1, 10.3, 11, 13.9, 17.2, 18.7, 21.2, 21.2, 21.2, 21.2, 21.2, 21.2, 26.8, 35.5], boss: 38450, mid: [2070, 6810], par: 865 }
+    { hp: [2.4, 2.4, 2.98, 3.58, 3.64, 3.64, 3.85, 4.66], boss: 1680, mid: [730, 1170], par: 245 },
+    { hp: [1.48, 1.48, 1.94, 2.47, 2.63, 2.76, 3.86, 5.41, 7.09, 7.9], boss: 2420, mid: [600, 960], par: 285 },
+    { hp: [3.23, 3.23, 3.83, 4.52, 4.97, 5.67, 5.95, 5.95, 5.95, 5.95, 8.08, 10.3], boss: 4360, mid: [1250, 1760], par: 405 },
+    { hp: [4.28, 4.37, 5.26, 6.56, 6.56, 6.56, 6.56, 6.56, 8.34, 9.9, 10.8, 14.2, 18.6, 23.6], boss: 11790, mid: [1400, 3390], par: 615 },
+    { hp: [2.77, 2.77, 3.86, 5.33, 6.33, 6.69, 6.8, 8.36, 9.9, 10.7, 10.9, 11.3, 12.3, 12.3, 12.3, 14.3], boss: 10000, mid: [1690, 4410], par: 690 },
+    { hp: [3.77, 3.98, 5.51, 7.37, 8.42, 8.65, 9.17, 11.6, 14.4, 15.6, 17.7, 17.7, 17.7, 17.7, 17.7, 17.7, 22.4, 29.7], boss: 27980, mid: [1860, 6120], par: 840 }
   ],
   biology: [
-    { hp: [0.74, 1.04, 1.45, 1.99, 2.15, 2.17, 2.48, 2.69], boss: 1080, mid: [430, 690], par: 235 },
+    { hp: [0.74, 1.04, 1.45, 1.99, 2.15, 2.17, 2.48, 2.69], boss: 1080, mid: [430, 690], par: 230 },
     { hp: [1.61, 1.75, 1.84, 2.14, 2.34, 2.44, 2.77, 3.69, 5.07, 6.32], boss: 3540, mid: [470, 750], par: 350 },
     { hp: [2.43, 2.43, 2.43, 2.89, 3.18, 3.35, 3.52, 3.86, 5.4, 7.56, 10.4, 11.9], boss: 7790, mid: [670, 1030], par: 440 },
-    { hp: [0.82, 0.82, 0.82, 1.05, 1.24, 1.4, 1.68, 2.02, 2.8, 3.78, 5.08, 6.98, 9.31, 11.2], boss: 7170, mid: [250, 1210], par: 435 },
-    { hp: [0.68, 0.68, 0.68, 0.69, 0.72, 0.75, 0.8, 1.06, 1.48, 2.07, 2.91, 3.97, 5, 5.71, 6.47, 7.42], boss: 6010, mid: [160, 990], par: 510 },
-    { hp: [0.71, 0.71, 0.71, 0.71, 0.73, 0.75, 0.82, 1.14, 1.59, 2.12, 2.8, 3.91, 5.46, 7.65, 10.7, 13.2, 14.7, 16.8], boss: 20830, mid: [150, 1290], par: 650 }
+    { hp: [0.69, 0.69, 0.69, 0.89, 1.05, 1.19, 1.43, 1.71, 2.37, 3.2, 4.3, 5.91, 7.88, 9.46], boss: 5840, mid: [220, 1100], par: 440 },
+    { hp: [0.73, 0.73, 0.73, 0.74, 0.77, 0.8, 0.86, 1.13, 1.58, 2.21, 3.11, 4.25, 5.35, 6.11, 6.92, 7.94], boss: 5070, mid: [170, 1030], par: 520 },
+    { hp: [0.65, 0.65, 0.65, 0.65, 0.66, 0.68, 0.75, 1.04, 1.44, 1.93, 2.55, 3.55, 4.96, 6.96, 9.74, 12, 13.3, 15.3], boss: 19680, mid: [150, 1220], par: 635 }
   ],
   technology: [
-    { hp: [2.16, 2.34, 2.82, 3.16, 3.34, 3.53, 3.74, 4.15], boss: 1490, mid: [670, 1070], par: 285 },
-    { hp: [1.93, 1.93, 2.4, 2.6, 2.6, 2.6, 2.88, 4.04, 5.44, 6.35], boss: 3560, mid: [520, 830], par: 335 },
-    { hp: [2.88, 2.92, 3.06, 3.06, 3.06, 3.77, 4.58, 4.84, 5.11, 5.26, 7.14, 9.11], boss: 6560, mid: [750, 980], par: 440 },
-    { hp: [6.95, 7.68, 8.75, 9.89, 10.7, 11.2, 11.2, 11.2, 11.2, 11.5, 14.2, 18.5, 22.9, 25.4], boss: 22500, mid: [2160, 3710], par: 570 },
-    { hp: [8.15, 8.15, 10.4, 13.4, 15.1, 15.1, 15.1, 16.7, 17.4, 18.2, 21.5, 25.5, 25.5, 25.5, 25.5, 25.5], boss: 25130, mid: [2860, 6510], par: 690 },
-    { hp: [8.78, 8.9, 11.5, 15.2, 17.2, 17.2, 17.2, 21.5, 26.3, 29.5, 33, 38.6, 41.8, 41.8, 41.8, 47.8, 47.8, 47.8], boss: 54380, mid: [3250, 11690], par: 780 }
+    { hp: [2.16, 2.34, 2.82, 3.16, 3.34, 3.53, 3.74, 4.15], boss: 1350, mid: [670, 1070], par: 255 },
+    { hp: [1.93, 1.93, 2.4, 2.6, 2.6, 2.6, 2.88, 4.04, 5.44, 6.35], boss: 3560, mid: [520, 830], par: 310 },
+    { hp: [2.88, 2.92, 3.06, 3.06, 3.06, 3.77, 4.58, 4.84, 5.11, 5.26, 7.14, 9.11], boss: 6560, mid: [750, 980], par: 415 },
+    { hp: [6.95, 7.68, 8.75, 9.89, 10.7, 11.2, 11.2, 11.2, 11.2, 11.5, 14.2, 18.5, 22.9, 25.4], boss: 22500, mid: [2160, 3710], par: 545 },
+    { hp: [7.89, 7.89, 10.1, 12.9, 14.7, 14.7, 14.7, 16.1, 16.9, 17.6, 20.8, 24.7, 24.7, 24.7, 24.7, 24.7], boss: 24660, mid: [2810, 6390], par: 660 },
+    { hp: [7.96, 8.06, 10.4, 13.7, 15.6, 15.6, 15.6, 19.5, 23.8, 26.7, 29.9, 34.9, 37.8, 37.8, 37.8, 43.3, 43.3, 43.3], boss: 51240, mid: [3060, 11020], par: 750 }
   ]
 };
 /*TUNE-END*/
@@ -411,5 +411,6 @@ const MOCHI = {
   move: 'Drag a cat to an empty spot to move it.', bell: 'Bell Cat cheers up its nearest cats!', early: 'Feeling brave? Start early for bonus coins!',
   shortcut: 'Shortcut open! 1 in 3 foes sneak through!', shortcut2: 'Watch the shortcut this round!', hazard: 'Answer right to stop the danger!',
   wrong: 'Oops! Wrong answers help the mice.', mid: 'A mid-boss! Save a skill for it.', shrew: 'It dug under! It pops up soon.', skill: 'Your skills take time to recharge.',
+  rally: 'Tap 🚩, then the road: kittens move there!', rallyTip: 'Tap the Commander to move its kittens.',
   quiz: 'Pop quiz! Answer for coins.', stars: 'Three goals, three stars!', team: 'Pick 5 cats for this game.'
 };

@@ -72,7 +72,7 @@ function buildCat(pad, type) {
   if (pad.cat || B.coins < D.cost) return null;
   B.coins -= D.cost;
   const c = { type, rank: 0, mastery: null, pad, x: pad.x, y: pad.y, cd: 0.4, n: 0, sq: 0, flash: 0, face: 1, ph: rnd(0, 6), dropT: 0,
-    dizzy: 0, frozenT: 0, frozenLook: 'ice', sleepT: 0, slowT: 0, slowF: 1, hackT: 0, stormT: 3, starT: 1, ringT: 1, incT: D.incomeT || 0,
+    dizzy: 0, immuneT: 0, debMax: DEBUFF, frozenT: 0, frozenLook: 'ice', sleepT: 0, slowT: 0, slowF: 1, hackT: 0, stormT: 3, starT: 1, ringT: 1, incT: D.incomeT || 0,
     lock: null, lockT: 0, beam: null, flame: 0, aim: 0, cheer: null, links: [], masteryAsked: -1 };
   pad.cat = c; B.cats.push(c); B.linkT = 0; B.lastAct = B.t;
   if (type === 'guard') syncKittens(c);
@@ -111,7 +111,8 @@ function mergeCats(a, b) {      // a moves into b
   rankUpFx(b);
   UI.onEvent('merge', { cat: b });
 }
-const trainCost = c => Math.round(CATS[c.type].cost * Math.pow(2, c.rank) * 1.5);
+const TRAIN_MUL = [2, 4.5, 10];   // training costs far more than buying a twin and merging
+const trainCost = c => Math.round(CATS[c.type].cost * TRAIN_MUL[c.rank] / 5) * 5;
 function trainCat(c) {      // upgrade with coins (merging twins is cheaper)
   if (c.rank >= 3) return false;
   const cost = trainCost(c);
@@ -124,27 +125,57 @@ function moveCat(c, pad) {
   if (pad.cat) return;
   c.pad.cat = null; pad.cat = c; c.pad = pad;
   puff(c.x, c.y, 6); c.x = pad.x; c.y = pad.y; c.dropT = 0.15; puff(c.x, c.y + 10, 8);
-  Audio2.sfx('pop'); B.linkT = 0; B.lastAct = B.t; c.lock = null;
+  Audio2.sfx('pop'); B.linkT = 0; B.lastAct = B.t; c.lock = null; c.rally = null;
   if (c.type === 'guard') { B.kittens.forEach(k => { if (k.owner === c) { if (k.tgt && k.tgt.blocked === k) k.tgt.blocked = null; k.tgt = null; } }); syncKittens(c, true); }
   UI.onEvent('move', { cat: c });
 }
 const disabled = c => c.dizzy > 0 || c.frozenT > 0 || c.sleepT > 0 || c.hackT > 0;
+/* every debuff on a cat lasts at least 10 seconds. When it ends the cat shakes it off and can't be disabled again for a moment. */
+const DEBUFF = 10, SHAKE_OFF = 6;
+function debuff(c, kind, dur = DEBUFF, look) {
+  if (!c || c.immuneT > 0 || disabled(c)) return false;
+  dur = Math.max(DEBUFF, dur); c.lock = null; c.debMax = dur;
+  if (kind === 'freeze') { c.frozenT = dur; c.frozenLook = look || 'ice'; } else if (kind === 'dizzy') c.dizzy = dur; else if (kind === 'sleep') c.sleepT = dur; else c.hackT = dur;
+  return true;
+}
+/* Kitten Guards: the Commander stays on the pad, the kittens stand at a flag you can move inside its reach */
+const GUARD_REACH = [150, 160, 172, 185];
+const guardReach = c => GUARD_REACH[c ? c.rank : 0];
+const rallyOf = c => c.rally || c.pad.rally;
+const inReach = (px, py, r, x, y) => Math.hypot(x - px, (y - py) / 0.75) <= r;
+function setRally(c, wx, wy) {
+  const r = guardReach(c); let best = null, bd = 1e9;
+  B.paths.forEach((P, pi) => { for (let d = 0; d <= P.len; d += 5) { const p = pathPos(P, d); if (p.x < 30 || p.x > WORLD_W - 30 || p.y < 40 || p.y > WORLD_H - 20 || !inReach(c.x, c.y, r, p.x, p.y)) continue; const q = dist(p.x, p.y, wx, wy); if (q < bd) { bd = q; best = { x: p.x, y: p.y, d, pi }; } } });
+  if (!best) return false;
+  c.rally = best; B.lastAct = B.t;
+  B.kittens.forEach(k => { if (k.owner === c) { if (k.tgt && k.tgt.blocked === k) k.tgt.blocked = null; k.tgt = null; } });
+  syncKittens(c, false);
+  ring(best.x, best.y, 46, '#86efac', 0.5, 5); puff(best.x, best.y, 6); Audio2.sfx('pop');
+  UI.onEvent('rally', { cat: c });
+  return true;
+}
 
-/* Bell Cat cheers its nearest cats, wherever they stand */
+/* Bell Cat cheers its nearest cats, wherever they stand. Bells take cats with no cheer first;
+   only when none are left does a second bell double up, adding half its bonus (two bells per cat at most). */
 function updateLinks() {
-  for (const c of B.cats) c.cheer = null;
-  for (const b of B.cats) {
-    if (b.type !== 'bell') continue;
-    const n = CATS.bell.links[b.rank];
-    b.links = B.cats.filter(c => c.type !== 'bell').sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y)).slice(0, n);
+  for (const c of B.cats) { c.cheer = null; c.links = c.type === 'bell' ? [] : c.links; }
+  const others = B.cats.filter(c => c.type !== 'bell');
+  const bells = B.cats.filter(b => b.type === 'bell').map(b => {
     let buff = CATS.bell.buff[b.rank], dmg = 1, crit = 0, coinMul = 1;
-    const coin = b.rank >= 2 ? 2 : 0;
     if (b.mastery === 'drum') { buff = 0.7; dmg = 1.3; }
     if (b.mastery === 'lucky') { crit = 0.2; coinMul = 1.5; }
-    for (const c of b.links) {
-      const o = c.cheer || (c.cheer = { buff: 0, dmg: 1, crit: 0, coin: 0, coinMul: 1, drum: false });
-      o.buff = Math.max(o.buff, buff); o.dmg = Math.max(o.dmg, dmg); o.crit = Math.max(o.crit, crit); o.coin = Math.max(o.coin, coin); o.coinMul = Math.max(o.coinMul, coinMul);
-      if (b.mastery === 'drum') o.drum = true;
+    return { b, buff, dmg, crit, coinMul, coin: b.rank >= 2 ? 2 : 0 };
+  }).sort((p, q) => q.buff - p.buff || q.dmg - p.dmg);
+  for (const L of bells) {
+    const b = L.b, n = CATS.bell.links[b.rank];
+    const near = others.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y));
+    const take = near.filter(c => !c.cheer).slice(0, n);
+    if (take.length < n) take.push(...near.filter(c => c.cheer && c.cheer.n === 1).slice(0, n - take.length));
+    b.links = take;
+    for (const c of take) {
+      const o = c.cheer;
+      if (!o) c.cheer = { buff: L.buff, dmg: L.dmg, crit: L.crit, coin: L.coin, coinMul: L.coinMul, drum: b.mastery === 'drum', n: 1 };
+      else { o.buff += L.buff * 0.5; o.dmg += (L.dmg - 1) * 0.5; o.crit = Math.max(o.crit, L.crit); o.coin = Math.max(o.coin, L.coin); o.coinMul = Math.max(o.coinMul, L.coinMul); if (b.mastery === 'drum') o.drum = true; o.n = 2; }
     }
   }
 }
@@ -182,7 +213,7 @@ function guardStats(c) {
 function syncKittens(c, refresh) {
   const st = guardStats(c);
   const mine = B.kittens.filter(k => k.owner === c);
-  const R = c.pad.rally, P = B.paths[R.pi];
+  const R = rallyOf(c), P = B.paths[R.pi];
   const offs = [[-10, -16], [16, 10], [-18, 16]];
   for (let i = 0; i < st.n; i++) {
     const p = pathPos(P, R.d + (i - (st.n - 1) / 2) * 30);
@@ -314,7 +345,7 @@ function hurt(f, dmg, type, o = {}) {
   if (f.def.burrow && !f.burrowed && !o.dot) goUnder(f, rnd(170, 230));
   if (f.netLeft && !o.dot && (o.src || o.unit)) {
     f.netLeft = 0;
-    if (o.src && !o.aoe) { o.src.dizzy = Math.max(o.src.dizzy, 3); floatText(o.src.x, o.src.y - 120, 'Chomp! Dizzy!', { size: 18, color: '#bbf7d0' }); Audio2.sfx('bonk'); }
+    if (o.src && !o.aoe && debuff(o.src, 'dizzy')) { floatText(o.src.x, o.src.y - 120, 'Chomp! Dizzy!', { size: 18, color: '#bbf7d0' }); Audio2.sfx('bonk'); }
     else floatText(f.x, f.y - h - 10, 'Chomp!', { size: 16, color: '#bbf7d0' });
   }
   return true;
@@ -353,7 +384,7 @@ function killFoe(f, o = {}) {
   if (f.def.bomb) {
     const r = f.def.bomb.r;
     ring(f.x, f.y, r, '#a3e635', 0.5, 8); B.decals.push({ k: 'acid', x: f.x, y: f.y, r: r * 0.6, t: 0, life: 2.5 });
-    for (const c of B.cats) if (dist(c.x, c.y, f.x, f.y) < r) { c.slowT = 3; c.slowF = 0.6; floatText(c.x, c.y - 110, 'Slowed!', { size: 15, color: '#d9f99d' }); }
+    for (const c of B.cats) if (dist(c.x, c.y, f.x, f.y) < r) { c.slowT = DEBUFF; c.slowF = 0.6; floatText(c.x, c.y - 110, 'Slowed!', { size: 15, color: '#d9f99d' }); }
     for (const u of [...B.kittens, B.hero]) if (u && !u.dead && dist(u.x, u.y, f.x, f.y) < r) u.stun = Math.max(u.stun, 1.5);
   }
   if (f.wild > 0 && f.burnT > 0) {
@@ -473,10 +504,10 @@ function updateWaves(dt) {
 }
 
 /* ---------- island hazards & wrong-answer penalties ---------- */
-const someCats = n => shuffle(B.cats.filter(c => !disabled(c))).slice(0, n);
+const someCats = n => shuffle(B.cats.filter(c => !disabled(c) && !(c.immuneT > 0))).slice(0, n);
 function freezeCats(n, dur, look = 'ice') {
   const L = someCats(n);
-  L.forEach(c => { c.frozenT = dur; c.frozenLook = look; c.lock = null; burst(c.x, c.y - 40, 10, { colors: look === 'lava' ? ['#fb923c', '#ef4444', '#facc15'] : look === 'glitch' ? ['#22d3ee', '#f0abfc', '#fff'] : ['#e0f2fe', '#7dd3fc', '#fff'], min: 60, max: 180 }); });
+  L.forEach(c => { debuff(c, 'freeze', dur, look); burst(c.x, c.y - 40, 10, { colors: look === 'lava' ? ['#fb923c', '#ef4444', '#facc15'] : look === 'glitch' ? ['#22d3ee', '#f0abfc', '#fff'] : ['#e0f2fe', '#7dd3fc', '#fff'], min: 60, max: 180 }); });
   if (L.length) Audio2.sfx('freeze');
   return L.length;
 }
@@ -485,16 +516,16 @@ function applyHazard(id) {
   Audio2.sfx('curse'); B.shake = Math.max(B.shake, 6);
   if (H.tint) { G.tint = H.tint; G.tintT = H.dur || 4; }
   switch (H.fx) {
-    case 'catSlow': G.catSlowT = H.dur; G.catSlowF = H.v; break;
-    case 'sleepCats': someCats(H.n).forEach(c => { c.sleepT = H.dur; c.lock = null; }); break;
+    case 'catSlow': G.catSlowT = Math.max(DEBUFF, H.dur); G.catSlowF = H.v; break;
+    case 'sleepCats': someCats(H.n).forEach(c => debuff(c, 'sleep', H.dur)); break;
     case 'foeHaste': G.foeHasteT = H.dur; G.foeHasteF = H.v; break;
     case 'dark': G.darkT = H.dur; G.darkF = H.v; G.fog = false; break;
     case 'fog': G.darkT = H.dur; G.darkF = H.v; G.fog = true; break;
     case 'foeShield': for (const f of B.foes) if (!f.dead && !f.big) { f.power += H.n; ring(f.x, f.y - 20, 40, '#fde047', 0.4, 4); } break;
     case 'hurtUnits': for (const u of [...B.kittens, B.hero]) if (u && !u.dead) { hitUnit(u, u.max * H.v); } break;
-    case 'dizzyAll': B.cats.forEach(c => { c.dizzy = Math.max(c.dizzy, H.dur); }); B.shake = 14; for (const u of [...B.kittens, B.hero]) if (u && !u.dead) u.stun = 2; break;
+    case 'dizzyAll': someCats(H.n || 4).forEach(c => { debuff(c, 'dizzy', H.dur); floatText(c.x, c.y - 110, 'Dizzy!', { size: 18, color: '#fde68a' }); }); B.shake = 14; for (const u of [...B.kittens, B.hero]) if (u && !u.dead) u.stun = 3; break;
     case 'freezeCats': freezeCats(H.n, H.dur, H.look || 'ice'); break;
-    case 'dizzyCats': someCats(H.n).forEach(c => { c.dizzy = H.dur; floatText(c.x, c.y - 110, 'Achoo!', { size: 18, color: '#fde68a' }); }); break;
+    case 'dizzyCats': someCats(H.n).forEach(c => { debuff(c, 'dizzy', H.dur); floatText(c.x, c.y - 110, 'Achoo!', { size: 18, color: '#fde68a' }); }); break;
     case 'grow': for (const f of B.foes) if (!f.dead && !f.big) { f.max *= H.v; f.hp *= H.v; f.scale *= 1.18; ring(f.x, f.y - 20, 50, '#c084fc', 0.5, 5); } break;
     case 'healAll': for (const f of B.foes) if (!f.dead) { f.hp = Math.min(f.max, f.hp + f.max * H.v); fx({ k: 'plus', x: f.x, y: f.y - 30, vx: 0, vy: -40, life: 0.7, size: 10, grav: 0, drag: 0 }); } break;
     case 'coins': { const n = Math.round(B.coins * H.v); B.coins -= n; UI.hud(true); floatText(640, 120, '-' + n + ' coins', { size: 30, color: '#fca5a5', life: 1.4 }); break; }
@@ -505,9 +536,9 @@ function punish() {
   const tier = B.lv < 2 ? 0 : B.lv < 4 ? 1 : 2, G = B.g;
   const foes = B.foes.some(f => !f.dead) || B.spawning, cats = B.cats.length > 0;
   const table = [
-    [['freeze', 2, 4], ['slow', 0.75, 6], ['haste', 1.25, 5]],
-    [['freeze', 3, 5], ['slow', 0.6, 7], ['haste', 1.4, 6], ['inv', 2.5], ['heal', 0.25]],
-    [['freeze', 4, 6], ['slow', 0.5, 8], ['haste', 1.5, 7], ['inv', 3.5], ['heal', 0.4], ['star'], ['rage', 8]]
+    [['freeze', 2, 10], ['slow', 0.75, 10], ['haste', 1.25, 10]],
+    [['freeze', 3, 10], ['slow', 0.6, 11], ['haste', 1.4, 10], ['inv', 2.5], ['heal', 0.25]],
+    [['freeze', 4, 12], ['slow', 0.5, 12], ['haste', 1.5, 12], ['inv', 3.5], ['heal', 0.4], ['star'], ['rage', 10]]
   ][tier];
   const ok = table.filter(p => {
     if (p[0] === 'freeze' || p[0] === 'slow') return cats;
@@ -515,7 +546,7 @@ function punish() {
     if (p[0] === 'heal') return B.foes.some(f => !f.dead && f.hp < f.max * 0.9);
     return foes;
   });
-  const p = ok.length ? pick(ok) : ['haste', 1.25, 5];
+  const p = ok.length ? pick(ok) : ['haste', 1.25, 10];
   Audio2.sfx('curse');
   let title, line, icon = 'i_warn';
   switch (p[0]) {
@@ -787,7 +818,7 @@ function updateFoes(dt) {
 /* boss helpers */
 function minions(f, type, n, gap = 24) { for (let i = 0; i < n; i++) { const m = spawnFoe(type, f.pi, Math.max(0, f.d - 26 - i * gap), { tier: f.tier }); m.born = 0.4; } }
 function shout(f, txt, col = '#fff', size = 22) { floatText(f.x, f.y - foeH(f) - 12, txt, { size, color: col, life: 1.1 }); }
-function nearestCats(f, n) { return B.cats.filter(c => !disabled(c)).sort((a, b) => dist(a.x, a.y, f.x, f.y) - dist(b.x, b.y, f.x, f.y)).slice(0, n); }
+function nearestCats(f, n) { return B.cats.filter(c => !disabled(c) && !(c.immuneT > 0)).sort((a, b) => dist(a.x, a.y, f.x, f.y) - dist(b.x, b.y, f.x, f.y)).slice(0, n); }
 function foeShot(f, c, kind, cb) { B.shots.push({ k: 'lob', kind, sx: f.x, sy: f.y - foeH(f) * 0.7, cat: c, t: 0, dur: 0.8, cb }); }
 
 function bossAI(f, dt, still) {
@@ -816,9 +847,9 @@ function bossAI(f, dt, still) {
     case 'caw':
       f.ta -= dt;
       if (f.ta <= 0) {
-        f.ta = 7; const ok = B.cats.filter(c => !disabled(c));
+        f.ta = 14; const ok = someCats(1);
         if (ok.length) {
-          const c = pick(ok); c.dizzy = 3;
+          const c = ok[0]; debuff(c, 'dizzy');
           for (let i = 0; i < 12; i++) fx({ k: 'leaf', x: lerp(f.x, c.x, i / 12), y: lerp(f.y - 60, c.y - 40, i / 12), vx: rnd(-40, 40), vy: rnd(-40, 40), life: 0.9, size: 6, color: '#1f2937', grav: 80, drag: 1, rot: rnd(0, 6), vr: 6 });
           floatText(c.x, c.y - 110, 'Dizzy!', { size: 20, color: '#fde68a' }); Audio2.sfx('flap'); Audio2.sfx('bonk');
         }
@@ -855,13 +886,13 @@ function bossAI(f, dt, still) {
         if (Math.random() < dt * 30) fx({ k: 'spark', x: f.x + rnd(-40, 40), y: f.y - rnd(10, h), vx: rnd(-80, 80), vy: rnd(-80, 80), life: 0.25, size: 4, color: '#fde047', grav: 0, drag: 0, add: true });
         if (f.charge <= 0) {
           const L = nearestCats(f, boss ? 3 : 2);
-          L.forEach(c => { c.frozenT = 3; c.frozenLook = 'zap'; c.lock = null; B.bolts.push({ pts: jagged(f.x, f.y - h * 0.6, c.x, c.y - 40, 9, 20), t: 0, life: 0.3, w: 1.4 }); floatText(c.x, c.y - 110, 'Zapped!', { size: 18, color: '#fde047' }); });
+          L.forEach(c => { debuff(c, 'freeze', DEBUFF, 'zap'); B.bolts.push({ pts: jagged(f.x, f.y - h * 0.6, c.x, c.y - 40, 9, 20), t: 0, life: 0.3, w: 1.4 }); floatText(c.x, c.y - 110, 'Zapped!', { size: 18, color: '#fde047' }); });
           shout(f, 'ZAP!', '#fde047', 30); Audio2.sfx('zap'); Audio2.sfx('thunder'); B.flash = Math.max(B.flash, 0.2);
         }
-      } else if (!boss || T >= 2) { f.ta -= dt; if (f.ta <= 0) { f.ta = boss ? 13 : 9; f.charge = 1.1; shout(f, 'Charging…', '#fef08a', 18); Audio2.sfx('shield'); } }
+      } else if (!boss || T >= 2) { f.ta -= dt; if (f.ta <= 0) { f.ta = boss ? 18 : 16; f.charge = 1.1; shout(f, 'Charging…', '#fef08a', 18); Audio2.sfx('shield'); } }
       if (boss) {
         f.tb -= dt; if (f.tb <= 0) { f.tb = 11; minions(f, 'sparkrat', 3, 30); shout(f, 'Sparks, go!'); }
-        f.tc -= dt; if (f.tc <= 0) { f.tc = 14; B.g.darkT = 5; B.g.darkF = 0.7; B.g.fog = false; shout(f, 'LIGHTS OUT!', '#c4b5fd', 28); Audio2.sfx('curse'); }
+        f.tc -= dt; if (f.tc <= 0) { f.tc = 20; B.g.darkT = DEBUFF; B.g.darkF = 0.7; B.g.fog = false; shout(f, 'LIGHTS OUT!', '#c4b5fd', 28); Audio2.sfx('curse'); }
       }
       break;
     }
@@ -875,22 +906,22 @@ function bossAI(f, dt, still) {
     case 'smogsworth':
       if (Math.random() < dt * 12) fx({ k: 'puff', x: f.x + rnd(-170, 170), y: f.y - 40 + rnd(-110, 110), vx: rnd(-10, 10), vy: -8, life: 1.6, size: rnd(14, 26), color: 'rgba(87,83,78,0.3)', grav: 0, drag: 0 });
       f.ta -= dt; if (f.ta <= 0) { f.ta = 10; minions(f, 'smogpuff', 2, 34); shout(f, 'Cough, cough!'); }
-      if (T >= 3) { f.tb -= dt; if (f.tb <= 0) { f.tb = 15; B.g.darkT = 4; B.g.darkF = 0.65; B.g.fog = true; shout(f, 'SMOG BURST!', '#d6d3d1', 26); Audio2.sfx('curse'); } }
+      if (T >= 3) { f.tb -= dt; if (f.tb <= 0) { f.tb = 20; B.g.darkT = DEBUFF; B.g.darkF = 0.65; B.g.fog = true; shout(f, 'SMOG BURST!', '#d6d3d1', 26); Audio2.sfx('curse'); } }
       break;
     /* ---- Geography ---- */
     case 'rumbly':
       f.ta -= dt;
       if (f.ta <= 0) {
-        f.ta = 7; const c = pick(B.cats.filter(c => !disabled(c)));
-        if (c) { shout(f, 'Lava bomb!', '#fdba74'); Audio2.sfx('lob'); foeShot(f, c, 'lava', () => { c.frozenT = 2.5; c.frozenLook = 'lava'; c.lock = null; burst(c.x, c.y - 30, 16, { colors: ['#fb923c', '#ef4444', '#facc15'], min: 80, max: 240, add: true }); Audio2.sfx('boom'); floatText(c.x, c.y - 110, 'Stuck!', { size: 18, color: '#fdba74' }); }); }
+        f.ta = 13; const c = someCats(1)[0];
+        if (c) { shout(f, 'Lava bomb!', '#fdba74'); Audio2.sfx('lob'); foeShot(f, c, 'lava', () => { debuff(c, 'freeze', DEBUFF, 'lava'); burst(c.x, c.y - 30, 16, { colors: ['#fb923c', '#ef4444', '#facc15'], min: 80, max: 240, add: true }); Audio2.sfx('boom'); floatText(c.x, c.y - 110, 'Stuck!', { size: 18, color: '#fdba74' }); }); }
       }
       break;
     case 'quake':
       f.ta -= dt;
       if (f.ta <= 0) {
-        f.ta = 10; f.stomp = 0.35; B.shake = 12; Audio2.sfx('stomp'); shout(f, 'QUAKE!', '#fde68a', 30);
+        f.ta = 16; f.stomp = 0.35; B.shake = 12; Audio2.sfx('stomp'); shout(f, 'QUAKE!', '#fde68a', 30);
         ring(f.x, f.y, 240, '#fde68a', 0.7, 10);
-        B.cats.forEach(c => { if (dist(c.x, c.y, f.x, f.y) < 260 + 30 * T) c.dizzy = Math.max(c.dizzy, 1.2 + 0.2 * T); });
+        nearestCats(f, 2 + (T >= 4 ? 1 : 0)).filter(c => dist(c.x, c.y, f.x, f.y) < 300 + 30 * T).forEach(c => { if (debuff(c, 'dizzy')) floatText(c.x, c.y - 110, 'Dizzy!', { size: 18, color: '#fde68a' }); });
         for (const u of [...B.kittens, B.hero]) if (u && !u.dead && dist(u.x, u.y, f.x, f.y) < 220) u.stun = 2;
       }
       if (f.stomp > 0) f.stomp -= dt;
@@ -916,18 +947,18 @@ function bossAI(f, dt, still) {
     case 'mecha':
       f.ta -= dt;
       if (f.ta <= 0) {
-        f.ta = 8; const c = pick(B.cats.filter(c => !disabled(c)));
-        if (c) { shout(f, 'Rocket punch!', '#fca5a5'); Audio2.sfx('whoosh'); foeShot(f, c, 'punch', () => { c.frozenT = 3; c.frozenLook = 'stars'; c.lock = null; B.shake = Math.max(B.shake, 5); Audio2.sfx('boom'); burst(c.x, c.y - 40, 14, { k: 'star', colors: ['#fde047', '#fff'], min: 80, max: 240 }); floatText(c.x, c.y - 110, 'Bonk!', { size: 20, color: '#fde047' }); }); }
+        f.ta = 13; const c = someCats(1)[0];
+        if (c) { shout(f, 'Rocket punch!', '#fca5a5'); Audio2.sfx('whoosh'); foeShot(f, c, 'punch', () => { debuff(c, 'freeze', DEBUFF, 'stars'); B.shake = Math.max(B.shake, 5); Audio2.sfx('boom'); burst(c.x, c.y - 40, 14, { k: 'star', colors: ['#fde047', '#fff'], min: 80, max: 240 }); floatText(c.x, c.y - 110, 'Bonk!', { size: 20, color: '#fde047' }); }); }
       }
       break;
     case 'cheddar':
       f.ta -= dt;
       if (f.ta <= 0) {
-        f.ta = 10; const L = someCats(T >= 4 ? 2 : 1);
-        L.forEach(c => { c.hackT = 5; c.lock = null; B.bolts.push({ pts: jagged(f.x, f.y - h * 0.7, c.x, c.y - 40, 9, 16), t: 0, life: 0.3, w: 1.2 }); floatText(c.x, c.y - 110, 'Hacked!', { size: 18, color: '#f0abfc' }); });
+        f.ta = 16; const L = someCats(T >= 4 ? 2 : 1);
+        L.forEach(c => { debuff(c, 'hack'); B.bolts.push({ pts: jagged(f.x, f.y - h * 0.7, c.x, c.y - 40, 9, 16), t: 0, life: 0.3, w: 1.2 }); floatText(c.x, c.y - 110, 'Hacked!', { size: 18, color: '#f0abfc' }); });
         if (L.length) { shout(f, 'HACKING…', '#f0abfc'); Audio2.sfx('blink'); }
       }
-      f.tb -= dt; if (f.tb <= 0) { f.tb = 14; B.g.foeHasteT = 4; B.g.foeHasteF = 1.5; shout(f, 'OVERCLOCK!', '#fca5a5', 26); Audio2.sfx('curse'); minions(f, 'robobare', 3, 24); }
+      f.tb -= dt; if (f.tb <= 0) { f.tb = 18; B.g.foeHasteT = 6; B.g.foeHasteF = 1.5; shout(f, 'OVERCLOCK!', '#fca5a5', 26); Audio2.sfx('curse'); minions(f, 'robobare', 3, 24); }
       if (T >= 3) { if (f.shell > 0) { f.shell -= dt; } else { f.tc -= dt; if (f.tc <= 0) { f.tc = 12; f.shell = 3; shout(f, 'Firewall!', '#a5f3fc', 24); Audio2.sfx('shield'); } } }
       break;
   }
@@ -959,16 +990,21 @@ function updateCats(dt) {
     if (c.slowT > 0) c.slowT -= dt;
     if (c.flame > 0) c.flame -= dt;
     c.beam = null;
-    if (c.frozenT > 0) { c.frozenT -= dt; if (c.frozenT <= 0) burst(c.x, c.y - 40, 8, { colors: ['#e0f2fe', '#fff'], min: 60, max: 160 }); continue; }
-    if (c.sleepT > 0) { c.sleepT -= dt; if (Math.random() < dt * 2) fx({ k: 'zzz', x: c.x + 14, y: c.y - 90, vx: 18, vy: -30, life: 1.2, size: rnd(16, 22), grav: 0, drag: 0 }); continue; }
-    if (c.hackT > 0) { c.hackT -= dt; continue; }
-    if (c.dizzy > 0) { c.dizzy -= dt; continue; }
+    if (c.immuneT > 0) c.immuneT -= dt;
+    if (disabled(c)) {
+      if (c.frozenT > 0) c.frozenT -= dt;
+      else if (c.sleepT > 0) { c.sleepT -= dt; if (Math.random() < dt * 2) fx({ k: 'zzz', x: c.x + 14, y: c.y - 90, vx: 18, vy: -30, life: 1.2, size: rnd(16, 22), grav: 0, drag: 0 }); }
+      else if (c.hackT > 0) c.hackT -= dt;
+      else c.dizzy -= dt;
+      if (!disabled(c)) { c.immuneT = SHAKE_OFF; c.flash = 0.6; burst(c.x, c.y - 40, 8, { colors: ['#e0f2fe', '#fff'], min: 60, max: 160 }); floatText(c.x, c.y - 110, 'Shook it off!', { size: 15, color: '#bbf7d0' }); }
+      continue;
+    }
     const D = CATS[c.type];
     if (c.type === 'guard') {
       for (const k of B.kittens) if (k.owner === c && k.dead) { k.rt -= dt; if (k.rt <= 0) { k.dead = false; k.hp = k.max; k.x = c.x; k.y = c.y; puff(c.x, c.y, 5); } }
       if (c.mastery === 'ninja') {
         c.starT -= dt;
-        if (c.starT <= 0) { const t = targetsIn(c.pad.rally.x, c.pad.rally.y, 140, true)[0]; if (t) { c.starT = 1.1; B.shots.push({ k: 'star', x: c.x, y: c.y - 50, tgt: t, dmg: guardStats(c).dmg * 1.3, sp: 600, rot: 0, type: 'phys', ts: true, rk: 3, src: c, lx: t.x, ly: t.y }); Audio2.sfx('thwip'); } }
+        if (c.starT <= 0) { const rl = rallyOf(c), t = targetsIn(rl.x, rl.y, 140, true)[0]; if (t) { c.starT = 1.1; B.shots.push({ k: 'star', x: c.x, y: c.y - 50, tgt: t, dmg: guardStats(c).dmg * 1.3, sp: 600, rot: 0, type: 'phys', ts: true, rk: 3, src: c, lx: t.x, ly: t.y }); Audio2.sfx('thwip'); } }
       }
       continue;
     }

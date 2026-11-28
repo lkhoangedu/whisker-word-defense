@@ -13,7 +13,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.
 const IMG = {}, WHITE = {};
 const CORE = ['hero', 'coin', 'heart', 'star', 'gift', 'meteor', 'moon', 'bolt', 'mochi', 'mochi_point', 'mochi_cheer', 'mochi_worry', 'logo', 'hole', 'mound',
   'i_catnip', 'i_web', 'i_horn', 'i_tornado', 'i_fish', 'i_storm', 'i_ice', 'i_warn', 'i_clock', 'i_starbreak', 'i_note', 'mouse', 'goldmouse', 'title', 'sea',
-  ...CAT_ORDER.map(t => t + '1'), ...ISLANDS.map(i => i.icon)];
+  ...CAT_ORDER.map(t => t + '1'), 'kitten1', ...ISLANDS.map(i => i.icon)];
 const loading = {};
 
 function loadImg(name) {
