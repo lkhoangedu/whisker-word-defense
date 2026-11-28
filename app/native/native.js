@@ -6,8 +6,11 @@
   if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
   const cfg = window.WWD_APP || { ads: 'test', rewardedAdUnit: {} };
   const platform = C.getPlatform(); // 'ios' | 'android'
-  const AdMob = C.registerPlugin('AdMob');
-  const App = C.registerPlugin('App');
+  // Capacitor 8's native bridge lists the native plugins under Capacitor.Plugins (registerPlugin only exists in
+  // @capacitor/core, which this plain-script game does not load)
+  const reg = n => (typeof C.registerPlugin === 'function' ? C.registerPlugin(n) : C.Plugins && C.Plugins[n]);
+  const AdMob = reg('AdMob'), App = reg('App');
+  if (!AdMob || !App) { console.warn('Capacitor plugins missing'); return; }
   document.documentElement.classList.add('app', platform + '-app');
 
   // Google's public demo units: a harmless test video that earns nothing

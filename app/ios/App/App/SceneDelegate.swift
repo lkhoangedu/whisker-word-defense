@@ -28,7 +28,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// The game fills the whole screen, sideways, with no status bar.
 class GameViewController: CAPBridgeViewController {
     override var prefersStatusBarHidden: Bool { true }
-    override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
     /// The first swipe up only shows the home bar; the second one leaves. No accidental exits while dragging cats.
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
