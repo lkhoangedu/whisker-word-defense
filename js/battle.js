@@ -64,9 +64,8 @@ function newBattle(ii, s, team) {
     const [bx, by] = S.basePads[i];        // kittens rally where they did before the painted spot moved
     paths.forEach((P, pi) => { const n = nearestOnPath(P, bx, by); if (!best || n.dist < best.dist) { best = n; bp = pi; } });
     const o = openSpot(paths[bp], best.d, covers);
-    // reach floor: from any spot, a cat's head always reaches 25 px past the nearest road's middle
-    const head = Math.min(...paths.map(P => nearestOnPath(P, x, y - 30).dist));
-    return { i, x, y, cat: null, locked: false, tier: 1, reach: Math.round(head + 25), rally: { x: o.x, y: o.y, d: o.d, pi: bp } };
+    // reach floor: from any spot, a cat's oval always reaches past the nearest road's middle
+    return { i, x, y, cat: null, locked: false, tier: 1, reach: reachFloor(paths, x, y), rally: { x: o.x, y: o.y, d: o.d, pi: bp } };
   });
   // which spots start free (and their price tier) is decided on the layout's own spots, so moving a painted spot never changes the economy
   const base = S.basePads.map(([x, y], i) => ({ i, x, y }));
@@ -1219,6 +1218,23 @@ function breakShield(f, right) {
 }
 
 /* ---------- cats & units ---------- */
+/* A cat hits what is inside the oval drawn around its feet (the range ring): AIM_X * range wide, AIM_Y * range tall. */
+const AIM_X = 1.15, AIM_Y = 0.86;
+function inAim(c, f, r) { const dx = (f.x - c.x) / (r * AIM_X), dy = (f.y - c.y) / (r * AIM_Y); return dx * dx + dy * dy <= 1; }   // flyers count by their shadow on the ground
+function catTargets(c, r, air) {
+  const out = [];
+  for (const f of B.foes) if (!f.dead && (air || !f.fly) && f.born <= 0.2 && f.under !== 1 && !f.tunnel && !f.cov && inAim(c, f, r)) out.push(f);
+  out.sort((a, b) => (b.d / B.paths[b.pi].len) - (a.d / B.paths[a.pi].len));
+  return out;
+}
+/* range a spot needs so its oval reaches 30 range-units past the nearest road's middle */
+function reachFloor(paths, x, y) {
+  let m = Infinity;
+  for (const P of paths) for (const sg of P.segs) for (let t = 0; t <= sg.l; t += 6) {
+    const px = sg.ax + sg.dx * t, py = sg.ay + sg.dy * t, e = Math.hypot((px - x) / AIM_X, (py - y) / AIM_Y); if (e < m) m = e;
+  }
+  return Math.round(m + 30);
+}
 function targetsIn(x, y, r, air) {
   const out = [];
   for (const f of B.foes) if (!f.dead && (air || !f.fly) && f.born <= 0.2 && f.under !== 1 && !f.tunnel && !f.cov && dist(x, y, f.x, f.y - (f.fly ? 30 : 0)) <= r) out.push(f);
@@ -1276,7 +1292,7 @@ function updateCats(dt) {
       }
     }
     c.cd -= dt * st.speedMul;
-    const T = targetsIn(c.x, c.y - 30, st.range, D.air);
+    const T = catTargets(c, st.range, D.air);
     if (T.length) c.face = T[0].x >= c.x ? 1 : -1;
     /* mastery powers on their own timers */
     if (T.length && (c.mastery === 'storm' || c.mastery === 'stormcaller' || c.mastery === 'blizzard' || c.mastery === 'orbital' || c.mastery === 'phoenix')) {
@@ -1394,7 +1410,7 @@ function updateCats(dt) {
         if (c.mastery === 'lullaby') slowFoe(f, 0.5, 1.6);
       }
       const col = c.mastery === 'lullaby' ? '#a5b4fc' : stun ? '#fde047' : ['#d8b4fe', '#c084fc', '#e879f9', '#f0abfc'][rk];
-      for (let i = 0; i <= Math.min(2, rk); i++) fx({ k: 'ring', x: c.x, y: c.y - 30, r0: 20, r1: st.range * (1 - i * 0.22), color: col, life: 0.4 + i * 0.1, w: 5 + rk * 1.5 });
+      for (let i = 0; i <= Math.min(2, rk); i++) fx({ k: 'ring', x: c.x, y: c.y, r0: 20, r1: st.range * AIM_X * (1 - i * 0.22), color: col, life: 0.4 + i * 0.1, w: 5 + rk * 1.5 });
       for (let i = 0; i < 3 + rk; i++) { const a = rnd(0, 6.28); fx({ k: 'note', x: c.x + Math.cos(a) * 20, y: c.y - 50 + Math.sin(a) * 14, vx: Math.cos(a) * 110, vy: Math.sin(a) * 70 - 30, life: 0.7, size: 16 + rk * 2, color: col, text: pick(['♪', '♫', '♬']), grav: 0, drag: 1 }); }
       if (stun) B.shake = Math.max(B.shake, 3);
       Audio2.sfx('chord');

@@ -521,7 +521,7 @@ function pickBuild(t, b) {
   }
   UI.ring.sel = t; Audio2.sfx('tap');
   [...$('ring').children].forEach(x => x.classList.toggle('sel', x === b));
-  UI.preview = t === 'guard' ? reachView(pad, null) : t === 'bell' ? null : { x: pad.x, y: pad.y, r: Math.max(D.range, pad.reach || 0), color: 'rgba(255,255,255,0.13)' };
+  UI.preview = t === 'guard' ? reachView(pad, null) : t === 'bell' ? null : { x: pad.x, y: pad.y, r: Math.max(D.range, pad.reach || 0), aim: true, color: 'rgba(255,255,255,0.13)' };
   showInfo(t, 0, null);
   UI.onEvent('select:' + t, {});
 }
@@ -551,7 +551,7 @@ function openCatRing(pad) {
     r.appendChild(b);
   });
   refreshRing();
-  UI.preview = c.type === 'guard' ? reachView(pad, c) : c.type === 'bell' ? null : { x: pad.x, y: pad.y, r: catStats(c).range, color: 'rgba(255,255,255,0.13)' };
+  UI.preview = c.type === 'guard' ? reachView(pad, c) : c.type === 'bell' ? null : { x: pad.x, y: pad.y, r: catStats(c).range, aim: true, color: 'rgba(255,255,255,0.13)' };
   showInfo(c.type, c.rank, c.mastery, c);
   if (c.type === 'guard') UI.hint('rally', MOCHI.rally, { at: () => { const [x, y] = ringPos(pad, opts.length, 0); return [x, y - 26 * view.ui]; }, dur: 4.5, max: 2 });
 }

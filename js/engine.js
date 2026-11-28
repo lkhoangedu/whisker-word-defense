@@ -23,7 +23,7 @@ function loadImg(name) {
     const im = new Image();
     im.onload = () => { IMG[name] = im; res(im); };
     im.onerror = () => res(null);
-    im.src = 'img/' + name + '.webp';
+    im.src = 'img/' + name + '.webp?v=' + ASSET_V;
   });
 }
 function whiteOf(name) {
