@@ -134,6 +134,8 @@ const UI = {
         } else if (data.mid) UI.hint('mid', MOCHI.mid, { pose: 'worry', max: 2 });
         else if (B.hero && data.w === 0) setTimeout(() => B && B.hero && UI.hint('hero', MOCHI.hero, { at: () => toScreen(B.hero.x, B.hero.y - 60), dur: 4.5, hand: true }), 1500);
         break;
+      case 'enrage': UI.hint('enrage', MOCHI.enrage, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 60), pose: 'worry', dur: 4, max: 2 }); break;
+      case 'cover': UI.hint('cover', MOCHI.cover, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 40), pose: 'worry', dur: 4.5, max: 3 }); break;
       case 'burrow': UI.hint('shrew', MOCHI.shrew, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 16), pose: 'worry', max: 2 }); break;
       case 'punish': UI.hint('wrong', MOCHI.wrong, { pose: 'worry', dur: 3.5, max: 2 }); break;
       case 'merge': if (data.cat.rank === 2 && B.cats.some(c => c !== data.cat && c.type === data.cat.type && c.rank === 2)) UI.hint('merge4', MOCHI.merge4, { at: () => toScreen(data.cat.x, data.cat.y - 40) }); break;
@@ -963,6 +965,7 @@ async function startStage(ii, s) {
   if (hasHero()) { const h = heroDef().img; [h, h + '_w1', h + '_w2', h + '_a'].forEach(n => need.add(n)); }
   const addFoe = t => { if (seen.has(t)) return; seen.add(t); const D = FOES[t]; if (!D) { need.add(t); return; } need.add(D.img); if (D.bare) need.add(D.bare); if (D.split) addFoe(D.split[0]); (SUMMONS[t] || []).forEach(addFoe); };
   S.rounds.forEach(gr => gr.forEach(x => addFoe(x.type))); addFoe('gold');
+  const extra = [...need].flatMap(poseFrames);          // walking and attack frames load behind the scenes
   const list = [...need].filter(n => !IMG[n]);
   if (list.length) {
     $('lText').textContent = 'Sailing to ' + S.name + '…'; $('lbar').style.width = '0%'; $('loading').hidden = false;
@@ -971,6 +974,7 @@ async function startStage(ii, s) {
     $('loading').hidden = true;
     if (tok !== startToken) return;
   }
+  extra.forEach(n => loadImg(n));
   hideAll(); closeRing();
   document.querySelectorAll('.cfly').forEach(e => e.remove()); pendingCoins = 0;
   newBattle(ii, s, team); screen = 'battle'; TUT.active = false; HINT.gap = 5; HINT.t = 0;
@@ -1095,7 +1099,7 @@ function tickUI(dt) {
     b.querySelector('.t').textContent = s.cd > 0 ? Math.ceil(s.cd) : '';
     b.classList.toggle('ready', s.cd <= 0 && B.state === 'wave' && UI.aim !== id);
   });
-  if (B.boss && !B.boss.dead) { $('bossBar').hidden = false; $('bossFill').style.width = (Math.max(0, B.boss.hp) / B.boss.max * 100) + '%'; } else if (!$('bossBar').hidden) { $('bossBar').hidden = true; $('vWave').hidden = false; }
+  if (B.boss && !B.boss.dead) { $('bossBar').hidden = false; $('bossFill').style.width = (Math.max(0, B.boss.hp) / B.boss.max * 100) + '%'; $('bossBar').classList.toggle('rage', !!B.boss.enraged); } else if (!$('bossBar').hidden) { $('bossBar').hidden = true; $('vWave').hidden = false; }
   // hand
   const hd = $('hand');
   if (UI.handFn) { let p = null; try { p = UI.handFn(); } catch (e) {} if (p) { const bob = Math.abs(Math.sin(performance.now() / 260)) * 12; hd.style.transform = `translate(${p[0] - 18}px,${p[1] + 6 + bob}px)`; hd.style.opacity = 1; hd.hidden = false; } else hd.hidden = true; }
