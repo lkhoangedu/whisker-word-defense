@@ -5,5 +5,5 @@
 window.WWD_APP = {
   ads: 'test',
   // AdMob → Apps → Whisker Word Defense → Ad units → the rewarded unit ("ca-app-pub-…/…")
-  rewardedAdUnit: { ios: '', android: '' },
+  rewardedAdUnit: { ios: 'ca-app-pub-7533994889112353/5827134522', android: 'ca-app-pub-7533994889112353/9189850377' },
 };

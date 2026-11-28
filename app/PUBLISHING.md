@@ -34,12 +34,11 @@ Lessons from Tangerine Nails that are built in:
 
 ## What only you can do
 
-1. **AdMob** (admob.google.com, the same account as Tangerine Nails): Apps → Add app → iOS, not yet on a store →
-   name **Whisker Word Defense**; then the same for Android. In each, Ad units → Add → **Rewarded**, name
-   "Bonus video". Then Privacy & messaging → European regulations → add both apps to the consent message (or
-   make a new one). Send me the two **app IDs** (`ca-app-pub-…~…`) and the two **ad unit IDs** (`ca-app-pub-…/…`).
-   I put them in `ios/App/App/Info.plist`, `android/app/src/main/res/values/strings.xml` and `native/app-config.js`.
-   Until then the apps use Google's demo IDs and a public build cannot be made (the build scripts refuse).
+1. **AdMob — done 28 Nov 2026** (same account as Tangerine Nails): apps *Whisker Word Defense* iOS
+   (`ca-app-pub-7533994889112353~9572993752`, rewarded unit "Bonus video" `…/5827134522`) and Android
+   (`~3282917574`, unit `…/9189850377`); EU consent message *Whisker Word Defense consent* (Consent, Do not consent,
+   Manage options) published for both. The codes are in `ios/App/App/Info.plist`,
+   `android/app/src/main/res/values/strings.xml` and `native/app-config.js`. Ads stay `'test'` except in a public build.
 2. **App Store Connect**: My Apps → + → New App, with the values in `store/LISTING.md` section "Names". The bundle ID
    appears in the list after the first build from this Mac has registered it.
 3. **Play Console**: Create app → "Whisker Word Defense: English", App, Free → fill the forms with
