@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 let screen = 'loading';
-let pendingCoins = 0;
+let pendingCoins = 0, pendingGems = 0;
 const overlays = new Set();
 const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const seenN = k => SAVE.seen[k] || 0;
@@ -23,6 +23,7 @@ const UI = {
     const R = B.rounds.length;
     $('vHeart').textContent = B.hearts;
     $('vCoin').textContent = Math.max(0, B.coins - pendingCoins);
+    $('vGem').textContent = Math.max(0, (SAVE.gems || 0) - pendingGems);
     $('vWave').textContent = B.w < 0 ? B.S.name : (B.w === R - 1 ? 'Boss Round' : 'Round ' + (B.w + 1) + ' / ' + R);
     $('bSpeed').textContent = B.speed === 1 ? '1×' : '2×';
     if (bump) { const c = $('cCoin'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
@@ -45,6 +46,24 @@ const UI = {
       { transform: `translate(${tx - 14}px,${ty - 14}px) scale(.7)` }
     ], { duration: 750, easing: 'ease-in' });
     const done = () => { im.remove(); pendingCoins = Math.max(0, pendingCoins - n); UI.hud(true); Audio2.sfx('coin'); };
+    a.onfinish = done; a.oncancel = done;
+  },
+  gemFly(wx, wy, n) {
+    if (SIM.on) return;
+    const [sx, sy] = toScreen(wx, wy), tgt = $('cGem').getBoundingClientRect();
+    floatText(wx, wy - 26, '+' + n, { size: 22, color: '#67e8f9' });
+    pendingGems += n;
+    const im = el('img', 'cfly'); im.src = 'img/gem.webp';
+    Object.assign(im.style, { position: 'fixed', left: '0', top: '0', width: '34px', height: '32px', zIndex: 15, pointerEvents: 'none' });
+    document.body.appendChild(im);
+    const tx = tgt.left + 18, ty = tgt.top + 10, mx = (sx + tx) / 2 + rnd(-40, 40), my = Math.min(sy, ty) - 110;
+    const a = im.animate([
+      { transform: `translate(${sx - 17}px,${sy - 16}px) scale(.5)` },
+      { transform: `translate(${sx - 17}px,${sy - 60}px) scale(1.5)`, offset: 0.25 },
+      { transform: `translate(${mx - 17}px,${my - 16}px) scale(1.2)`, offset: 0.6 },
+      { transform: `translate(${tx - 17}px,${ty - 16}px) scale(.7)` }
+    ], { duration: 1000, easing: 'ease-in' });
+    const done = () => { im.remove(); pendingGems = Math.max(0, pendingGems - n); UI.hud(); const c = $('cGem'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); Audio2.sfx('ding'); };
     a.onfinish = done; a.oncancel = done;
   },
   bossBar() {
@@ -182,27 +201,31 @@ const UI = {
     const arr = SAVE.st[I.id] || (SAVE.st[I.id] = [0, 0, 0, 0, 0, 0]);
     arr[s] = (arr[s] || 0) | mask; SAVE.clear[I.id] = Math.max(cleared(I.id), s + 1); persist();
     const fresh = unlockSnapshot().filter(k => !before.includes(k));
+    /* diamonds: what the foes dropped plus a prize for the win and for each star */
+    const bonus = GEM.win[s] + GEM.star * G.filter(Boolean).length, won = B.gems + bonus;
+    addGems(bonus);
     Audio2.stinger('win');
     G.forEach((ok, i) => ok && setTimeout(() => Audio2.sfx('star'), 500 + i * 300));
     const go = fn => () => showUnlocks(fresh.slice(), fn);
     const btns = [{ label: 'Islands', cls: 'plain', fn: go(() => showSea()) }];
-    if (s < 5) btns.push({ label: 'Next ▶', cls: 'green', fn: go(() => startStage(ii, s + 1)) });
-    if (!B.tut && s < 5) btns.push({ label: '▶ Ad: +100 coins next game', cls: 'ad', keep: true, fn: btn => showAd('+100 coins at the start of the next game', () => { SAVE.bonus = 100; persist(); btn.remove(); UI.toast('Bonus saved!', '+100 coins next game', 'coin'); }) });
+    if (s < 5) btns.push({ label: 'Next ▶', cls: 'green', fn: go(() => { showSea(); openIsle(ii, s + 1); }) });
+    if (!B.tut) btns.push({ label: `▶ Ad: double 💎 (+${won})`, cls: 'ad', keep: true, fn: btn => showAd('Double diamonds: +' + won + ' 💎', () => { addGems(won); btn.remove(); const c = document.querySelector('#cChips .gem'); if (c) c.textContent = '💎 +' + won * 2 + ' diamonds'; UI.toast('Diamonds doubled!', '+' + won + ' 💎 more', 'gem'); }) });
     const chips = [[G[0], '❤️ No hearts lost'], [G[1], '📚 No wrong answers'], [G[2], '⏱️ Won in ' + fmtTime(S.par)]].map(([ok, t]) => ({ cls: ok ? 'ok' : 'no', t: t + (ok ? ' ✓' : ' ✗') }));
+    chips.push({ cls: 'gem', t: '💎 +' + won + ' diamonds' });
     showCard({ starMask: mask, tag: 'VICTORY!', tagCls: 'win', title: S.name, line: `English ${S.cefr}: ${B.stats.right} right, ${B.stats.wrong} wrong`, chips, buttons: btns, noResume: true });
   },
   defeat() {
     if (SIM.on) return;
     if (wordOpen) { UI.queue = []; setTimeout(() => B && B.state === 'lost' && UI.defeat(), 500); return; }
     Audio2.stinger('lose');
-    const ii = B.ii, s = B.lv;
-    const btns = [{ label: 'Retry', cls: 'green', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }];
+    const ii = B.ii, s = B.lv, tut = B.tut, kept = B.gems;
+    const btns = [{ label: 'Retry', cls: 'green', fn: () => { if (tut) startStage(ii, s); else { showSea(); openIsle(ii, s); } } }, { label: 'Islands', cls: 'plain', fn: () => showSea() }];
     if (!B.tut && !B.continueUsed) btns.unshift({ label: '▶ Ad: continue +5 ❤', cls: 'ad', fn: () => showAd('Continue with 5 hearts', () => {
       B.continueUsed = true; B.hearts = 5; B.state = B.w >= 0 ? 'wave' : 'build'; B.paused = false;
       for (const f of B.foes) if (!f.dead && !f.big && dist(f.x, f.y, ...pathEnd(f)) < 260) { f.dead = true; puff(f.x, f.y, 6); }
       UI.hud(); Audio2.play(B.boss && B.boss.boss ? 'boss' : B.S.music);
     }) });
-    showCard({ img: 'mochi_worry', tag: 'OH NO!', tagCls: 'boss', title: 'The mice got the cakes!', line: pick(['Try more cats on the corners.', 'Merge twins for stronger cats.', 'Right answers give MEGA skills.']), buttons: btns, noResume: true });
+    showCard({ img: 'mochi_worry', tag: 'OH NO!', tagCls: 'boss', title: 'The mice got the cakes!', line: pick(['Try more cats on the corners.', 'Merge twins for stronger cats.', 'Train your cats in the Shop.']), chips: kept ? [{ cls: 'gem', t: '💎 +' + kept + ' kept' }] : [], buttons: btns, noResume: true });
   }
 };
 function pathEnd(f) { const P = B.paths[f.pi]; const p = P.pts[P.pts.length - 1]; return [p[0], p[1]]; }
@@ -247,6 +270,7 @@ function showCard(o) {
   if (SIM.on) return;
   if (overlays.has('card')) { cardQ.push(o); return; }
   const ov = $('card');
+  ov.classList.toggle('top', screen !== 'battle'); $('cPic').hidden = !!o.noPic;
   $('cPic').innerHTML = ''; $('cPic').classList.toggle('st', o.starMask != null);
   if (o.starMask != null) { const r = el('div', 'starrow'); for (let i = 0; i < 3; i++) { const s = el('i', (o.starMask >> i) & 1 ? '' : 'off', '⭐'); s.style.animationDelay = (0.4 + i * 0.3) + 's'; r.appendChild(s); } $('cPic').appendChild(r); }
   else if (o.img) { const im = el('img', o.imgCls || ''); im.src = 'img/' + o.img + '.webp'; $('cPic').appendChild(im); }
@@ -257,7 +281,7 @@ function showCard(o) {
   const ex = $('cExtra'); ex.innerHTML = '';
   if (o.choices) {
     const row = el('div', 'choices');
-    o.choices.forEach(ch => { const b = el('button', 'choice', `<i>${ch.icon}</i><b>${ch.label}</b><span>${ch.line}</span>`); b.onclick = () => { closeCard(); ch.fn(); }; row.appendChild(b); });
+    o.choices.forEach(ch => { const b = el('button', 'choice', `<i>${ch.icon}</i><b>${ch.label}</b><span>${ch.line}</span>`); if (ch.off) b.classList.add('off'); b.onclick = () => { closeCard(); ch.fn(); }; row.appendChild(b); });
     ex.appendChild(row);
   }
   if (o.toggles) ex.appendChild(o.toggles);
@@ -289,7 +313,7 @@ function showUnlocks(list, then) {
   Audio2.sfx('unlock');
   if (k === 'cat') { const D = CATS[id]; showCard({ img: catImg(id, 0), tag: 'NEW CAT!', tagCls: 'cat', title: D.name, line: D.line, chips: [D.roleIcon + ' ' + D.role, '🐾 Add it in Team'], buttons: [{ label: 'Yay!', cls: 'green', fn: next }], noResume: true }); }
   else if (k === 'skill') { const D = SKILLS[id]; showCard({ img: D.img, tag: 'NEW SKILL!', tagCls: 'cat', title: D.name, line: D.line, chips: ['📚 Needs a right answer'], buttons: [{ label: 'Yay!', cls: 'green', fn: next }], noResume: true }); }
-  else if (k === 'hero') showCard({ img: 'hero', tag: 'HERO JOINS!', tagCls: 'cat', title: HERO.name, line: HERO.line, chips: ['🐾 Pounce attack', '🚧 Blocks foes', '💤 Comes back'], buttons: [{ label: 'Aye aye!', cls: 'green', fn: next }], noResume: true });
+  else if (k === 'hero') showCard({ img: 'hero', tag: 'HERO JOINS!', tagCls: 'cat', title: HEROES.hero.name, line: HEROES.hero.line, chips: ['🐾 Pounce attack', '🚧 Blocks foes', '💤 Comes back'], buttons: [{ label: 'Aye aye!', cls: 'green', fn: next }], noResume: true });
   else { const I = ISLANDS.find(i => i.id === id); showCard({ img: I.icon, tag: 'NEW ISLAND!', tagCls: 'win', title: I.name, line: 'Topic: ' + I.topic, chips: ['📚 A1 to C2', '👑 New foes and a boss'], buttons: [{ label: 'Set sail!', cls: 'green', fn: next }], noResume: true }); }
 }
 
@@ -443,6 +467,23 @@ function openBuildRing(pad) {
   });
   refreshRing(); UI.onEvent('padTap', { pad });
 }
+/* a locked spot: one button opens it for coins, then the usual build ring follows */
+function openLockRing(pad) {
+  endRally(); closeRing(); Audio2.sfx('pop'); clearHint(); if (!TUT.active) UI.hush();
+  UI.ring = { pad, lock: true };
+  const r = $('ring'); r.hidden = false;
+  const cost = padPrice(pad), b = el('button', 'ropt icon', `🔓<span class="price"><img src="img/coin.webp" alt="">${cost}</span>`);
+  const [x, y] = ringPos(pad, 1, 0); b.style.left = x + 'px'; b.style.top = y + 'px'; b.dataset.cost = cost;
+  b.onclick = e => {
+    e.stopPropagation();
+    if (!unlockPad(pad)) { Audio2.sfx('deny'); UI.toast('Need more coins', cost + ' coins to open this spot', 'coin'); return; }
+    openBuildRing(pad);
+  };
+  r.appendChild(b); refreshRing();
+  const i = $('info'), N = PAD_NAME[pad.tier];
+  i.innerHTML = `<div class="lockpic">🔒</div><div><div class="iname">${N[0]}</div><div class="chips"><span>🪙 ${cost} coins</span><span>📈 The next spot costs more</span></div><div class="iline">${N[1]}</div></div>`;
+  infoShown(i);
+}
 function pickBuild(t, b) {
   const pad = UI.ring.pad, D = CATS[t];
   if (!tutAllow('select', { type: t })) { Audio2.sfx('deny'); return; }
@@ -510,7 +551,7 @@ function showInfo(type, rank, mastery, cat, mode) {
 function infoShown(i) { if (!TUT.active && !UI.mAt) UI.hush(); i.hidden = false; }
 function showHeroInfo() {
   const i = $('info');
-  i.innerHTML = `<img src="img/hero.webp" alt=""><div><div class="iname">${HERO.name}</div><div class="chips"><span>🦸 Hero</span><span>🐾 Pounce</span><span>🚧 Blocks</span></div><div class="iline">${HERO.line}</div></div>`;
+  i.innerHTML = `<img src="img/${HERO.img}.webp" alt=""><div><div class="iname">${HERO.name}</div><div class="chips"><span>🦸 Hero</span>${HERO.chips.map(c => `<span>${c}</span>`).join('')}</div><div class="iline">${HERO.line}</div></div>`;
   infoShown(i);
 }
 
@@ -527,7 +568,7 @@ function tutL1() {
   const count = t => B.cats.filter(c => c.type === t).length;
   const twins = () => B.cats.filter(c => c.type === 'archer' && c.rank === 0);
   const cleared = w => !!B.clearGiven[w] || B.w > w;
-  const freePad = home => { const h = B.pads[home]; return h.cat ? B.pads.filter(q => !q.cat).sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y))[0] || null : h; };
+  const freePad = home => { const h = B.pads[home]; return h.cat ? B.pads.filter(q => !q.cat && !q.locked).sort((a, b) => dist(a.x, a.y, h.x, h.y) - dist(b.x, b.y, h.x, h.y))[0] || null : h; };
   const talk = (say, wait, at, pose, done) => ({ kind: 'talk', wait, done, view: () => ({ key: 'talk', say, at, pose }) });
   const free = w => ({ kind: 'free', done: () => cleared(w), view: () => ({ key: 'free' }) });
   const flag = (w, say) => ({ kind: 'flag', done: () => B.w >= w, view: () => ({ key: 'flag', say, hand: flagScr }) });
@@ -621,7 +662,7 @@ function hintTick(dt) {
   const idle = B.t - B.lastAct, foes = B.foes.some(f => !f.dead);
   let pair = null;
   for (const a of B.cats) { const b = B.cats.find(c => canMerge(a, c)); if (b) { pair = [a, b]; break; } }
-  const free = B.pads.filter(p => !p.cat), minCost = Math.min(...B.team.map(t => CATS[t].cost));
+  const free = B.pads.filter(p => !p.cat && !p.locked), minCost = Math.min(...B.team.map(t => CATS[t].cost));
   if (pair && idle > 6 && UI.hint('merge', MOCHI.merge, { at: () => toScreen(pair[1].x, pair[1].y - 34), dur: 5.5, max: 3, twins: pair })) {
     UI.pointDrag(() => toScreen(pair[0].x, pair[0].y - 30), () => toScreen(pair[1].x, pair[1].y - 30)); HINT.gap = 22; return;
   }
@@ -629,13 +670,16 @@ function hintTick(dt) {
     const p = free.slice().sort((a, b) => a.rally.d - b.rally.d)[Math.min(free.length - 1, 1)];
     if (UI.hint('buy', MOCHI.buy, { at: () => toScreen(p.x, p.y - 10), dur: 5.5, max: 3, pad: p.i, hand: true })) { HINT.gap = 25; return; }
   }
+  if (!free.length && !pair && idle > 5) {
+    const lk = B.pads.filter(p => p.locked && B.coins >= padPrice(p) + minCost).sort((a, b) => b.score / padPrice(b) - a.score / padPrice(a))[0];
+    if (lk && UI.hint('lock', MOCHI.lock, { at: () => toScreen(lk.x, lk.y - 10), dur: 5.5, max: 3, hand: true })) { HINT.gap = 25; return; }
+  }
   if (!free.length && !pair && idle > 8) {
     const c = B.cats.filter(c => c.rank < 3 && B.coins >= trainCost(c)).sort((a, b) => trainCost(a) - trainCost(b))[0];
     if (c && UI.hint('train', MOCHI.train, { at: () => toScreen(c.x, c.y - 34), dur: 5, max: 2 })) { HINT.gap = 25; return; }
   }
   const gd = B.cats.find(c => c.type === 'guard');
   if (gd && B.w >= 1 && idle > 4 && !seenN('hint:rally') && UI.hint('rallyTip', MOCHI.rallyTip, { at: () => toScreen(gd.x, gd.y - 34), dur: 4.5, hand: true })) { HINT.gap = 18; return; }
-  if (free.length && B.cats.length >= 3 && B.lv >= 1 && B.w >= 2 && !foes && UI.hint('move', MOCHI.move, { dur: 4.5 })) { HINT.gap = 20; return; }
   if (B.state === 'wave' && foes) for (const [id, s] of Object.entries(B.skills)) {
     if (s.cd > 0) continue;
     const D = SKILLS[id], b = document.querySelector(`.spell[data-id="${id}"]`); if (!b) continue;
@@ -663,6 +707,8 @@ cv.addEventListener('pointermove', e => {
   if (!down || down.id !== e.pointerId) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY);
   if (!UI.drag && down.cat && !UI.aim && !UI.rally && Math.hypot(e.clientX - down.sx, e.clientY - down.sy) > 14) {
+    /* cats stay on their spot: a drag only ever merges twins */
+    if (!B.cats.some(o => canMerge(down.cat, o))) { if (!down.warned) { down.warned = true; Audio2.sfx('deny'); UI.toast('Cats stay on their spot', 'Drag a cat only onto its twin to merge', catImg(down.cat.type, down.cat.rank)); } return; }
     if (!tutAllow('drag', { from: down.pad })) return;
     UI.drag = { cat: down.cat, x: wx, y: wy }; closeRing(); Audio2.sfx('tap');
     if (TUT.active) tutSync(); else { clearHint(); UI.hush(); }
@@ -678,7 +724,7 @@ cv.addEventListener('pointerup', e => {
     if (!B.cats.includes(c)) return;
     const to = padAt(wx, wy);
     if (to && to.cat && canMerge(c, to.cat) && tutAllow('drop', { to })) { mergeCats(c, to.cat); return; }
-    if (to && !to.cat && to !== c.pad && !TUT.active) { moveCat(c, to); return; }
+    if (to && to !== c.pad && !TUT.active) { Audio2.sfx('deny'); UI.toast('Cats stay on their spot', 'Drag a cat only onto its twin to merge', catImg(c.type, c.rank)); return; }
     Audio2.sfx('close');
     tutSync();
     return;
@@ -718,14 +764,14 @@ function tap(wx, wy) {
     if (!tutAllow(pad.cat ? 'cat' : 'pad', { pad })) { Audio2.sfx('deny'); return; }
     if (B.hero) B.hero.sel = false;
     if (UI.ring && UI.ring.pad === pad) { closeRing(); Audio2.sfx('close'); return; }
-    if (pad.cat) openCatRing(pad); else openBuildRing(pad);
+    if (pad.cat) openCatRing(pad); else if (pad.locked) openLockRing(pad); else openBuildRing(pad);
     return;
   }
   if (B.hero && B.hero.sel) { if (heroMoveTo(wx, wy)) { selectHero(false); return; } }
   if (UI.ring) { if (TUT.active && tutStep() && tutStep().kind === 'buy') return; closeRing(); Audio2.sfx('close'); }
 }
 function selectHero(on) {
-  if (!B.hero || B.hero.dead) { if (B.hero && B.hero.dead) UI.toast('Captain is resting', Math.ceil(B.hero.rt) + 's', 'hero'); return; }
+  if (!B.hero || B.hero.dead) { if (B.hero && B.hero.dead) UI.toast(HERO.short + ' is resting', Math.ceil(B.hero.rt) + 's', HERO.img); return; }
   endRally(); closeRing(); B.hero.sel = on; Audio2.sfx(on ? 'pop' : 'close');
   if (on) { showHeroInfo(); UI.say('Tap the road to move!', 2.5, () => B && B.hero ? toScreen(B.hero.x, B.hero.y - 50) : null); } else { $('info').hidden = true; UI.hush(); }
 }
@@ -745,7 +791,13 @@ function buildDock() {
     b.onclick = () => { if (!B || overlays.size) return; Audio2.init(); if (id === 'hero') selectHero(!B.hero.sel); else tapSkill(id); };
     d.appendChild(b);
   };
-  if (B.hero) mk('hero', 'hero', 'Captain', HERO.name);
+  if (!B.tut) {
+    const b = el('button', 'spell gemb', '<img src="img/gem.webp" alt=""><span class="lbl">Power</span>');
+    b.dataset.id = 'gems'; b.setAttribute('aria-label', 'Power skills');
+    b.onclick = () => { if (!B || overlays.size) return; Audio2.init(); Audio2.sfx('tap'); setAim(null); openPower(); };
+    d.appendChild(b);
+  }
+  if (B.hero) mk('hero', HERO.img, HERO.short, HERO.name);
   for (const id of Object.keys(B.skills)) mk(id, SKILLS[id].img, SKILL_LBL[id], SKILLS[id].name);
   d.hidden = !d.children.length;
 }
@@ -790,7 +842,7 @@ function openPause() {
 
 /* ---------- screens ---------- */
 function hideAll() {
-  ['title', 'world', 'hud', 'dock', 'ring', 'info', 'mentor', 'banner', 'toast', 'aim', 'card', 'book', 'isle', 'team', 'word'].forEach(id => $(id).hidden = true);
+  ['title', 'world', 'hud', 'dock', 'ring', 'info', 'mentor', 'banner', 'toast', 'aim', 'card', 'book', 'isle', 'team', 'word', 'shop'].forEach(id => $(id).hidden = true);
   overlays.clear(); cardQ.length = 0; wordOpen = false; UI.queue = []; UI.unpoint(); UI.hintFx = null; UI.twins = null; UI.highlightPad = null; UI.preview = null; UI.aim = null; UI.rally = null; UI.mAt = null;
 }
 function showTitle() { hideAll(); screen = 'title'; $('title').hidden = false; }
@@ -814,7 +866,7 @@ function showSea() {
     b.onclick = () => { Audio2.sfx('deny'); UI.toast(name + ' Island', 'Coming soon!', icon); };
     row.appendChild(b);
   });
-  $('wStars').textContent = totalStars();
+  $('wStars').textContent = totalStars(); refreshGems();
   if (focus) row.scrollLeft = Math.max(0, focus.offsetLeft - view.w / 2 + focus.offsetWidth / 2);
 }
 $('isles').addEventListener('wheel', e => { $('isles').scrollLeft += e.deltaY + e.deltaX; e.preventDefault(); }, { passive: false });
@@ -842,6 +894,11 @@ function openIsle(ii, sel) {
   $('iChips').innerHTML = chips.map(c => `<span>${c}</span>`).join('');
   $('iGoals').innerHTML = [['No hearts lost', 1], ['No wrong answers', 2], [ii === 0 && sel === 0 ? 'Win the game' : 'Win in ' + fmtTime(S.par), 4]].map(([t, bit]) => `<div><i class="${mask & bit ? '' : 'dim'}">⭐</i>${t}</div>`).join('');
   teamRow();
+  /* one optional ad before a game: +100 coins to start with (never on the first lesson) */
+  const ad = $('iAd'), ready = SAVE.bonus > 0;
+  ad.hidden = ii === 0 && sel === 0; ad.classList.toggle('got', ready);
+  ad.textContent = ready ? '✓ +100 coins ready' : '▶ Ad: +100 coins';
+  ad.onclick = () => { if (SAVE.bonus > 0) { Audio2.sfx('deny'); return; } Audio2.sfx('tap'); showAd('+100 coins at the start of this game', () => { SAVE.bonus = 100; persist(); if (!$('isle').hidden) openIsle(ii, sel); UI.toast('Bonus ready!', '+100 coins when you press Play', 'coin'); }); };
   $('iPlay').onclick = () => { Audio2.sfx('tap'); startStage(ii, sel); };
 }
 function teamRow() {
@@ -865,7 +922,7 @@ function openTeam() {
       const b = el('button', 'tile' + (on ? ' on' : '') + (ok ? '' : ' locked'), `<span class="role">${D.roleIcon}</span><span class="nm">${ok ? D.name : unlockShort(u)}</span>`);
       b.style.backgroundImage = `url(img/${catImg(t, 0)}.webp)`;
       b.onclick = () => {
-        if (!ok) { Audio2.sfx('deny'); info('🔒 ' + D.name, '· Unlock: ' + unlockText(u)); return; }
+        if (!ok) { info('🔒 ' + D.name, '· ' + (u.gems ? u.gems + ' 💎 · ' + D.line : 'Unlock: ' + unlockText(u))); if (u.gems) buyUnlock(u, draw); else Audio2.sfx('deny'); return; }
         info(D.name, `· ${D.roleIcon} ${D.role} · ${D.cost} coins · ${D.line}`);
         if (on) { if (sel.cats.length <= 1) { Audio2.sfx('deny'); return; } sel.cats.splice(sel.cats.indexOf(t), 1); Audio2.sfx('close'); }
         else { if (sel.cats.length >= 5) { Audio2.sfx('deny'); info('Team is full!', 'Tap a picked cat to take it out first.'); return; } sel.cats.push(t); Audio2.sfx('pop'); }
@@ -888,7 +945,7 @@ function openTeam() {
       sg.appendChild(b);
     });
   };
-  info('Pick 5 cats and 3 skills.', 'Win stages and collect ⭐ to unlock more.' + (hasHero() ? ' Captain Whiskers always comes along.' : ''));
+  info('Pick 5 cats and 3 skills.', 'More cats cost 💎. Tap a locked cat to buy it.' + (hasHero() ? ' ' + heroDef().name + ' always comes along.' : ''));
   draw();
   $('tmDone').onclick = () => {
     SAVE.team = { cats: CAT_ORDER.filter(t => sel.cats.includes(t)), skills: SKILL_ORDER.filter(k => sel.skills.includes(k)) }; persist();
@@ -903,6 +960,7 @@ async function startStage(ii, s) {
   const need = new Set([S.map, ...CORE]), seen = new Set();
   team.cats.forEach(t => { for (let r = 0; r < 4; r++) { need.add(catImg(t, r)); if (t === 'guard') need.add('kitten' + (r + 1)); } });
   team.skills.forEach(k => need.add(SKILLS[k].img));
+  if (hasHero()) { const h = heroDef().img; [h, h + '_w1', h + '_w2', h + '_a'].forEach(n => need.add(n)); }
   const addFoe = t => { if (seen.has(t)) return; seen.add(t); const D = FOES[t]; if (!D) { need.add(t); return; } need.add(D.img); if (D.bare) need.add(D.bare); if (D.split) addFoe(D.split[0]); (SUMMONS[t] || []).forEach(addFoe); };
   S.rounds.forEach(gr => gr.forEach(x => addFoe(x.type))); addFoe('gold');
   const list = [...need].filter(n => !IMG[n]);
@@ -917,7 +975,7 @@ async function startStage(ii, s) {
   document.querySelectorAll('.cfly').forEach(e => e.remove()); pendingCoins = 0;
   newBattle(ii, s, team); screen = 'battle'; TUT.active = false; HINT.gap = 5; HINT.t = 0;
   $('hud').hidden = false; buildDock(); UI.hud(); UI.bossBar(); goalSeen = [true, true, true];
-  $('cClock').hidden = B.tut; $('g2').hidden = B.tut;
+  $('cClock').hidden = B.tut; $('g2').hidden = B.tut; $('cGem').hidden = B.tut; pendingGems = 0;
   Audio2.play(S.music);
   UI.banner(S.name, S.isl.topic + ' · English ' + S.cefr, false);
   const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
@@ -943,10 +1001,13 @@ function openBook(tab = 'cats') {
         ${ok ? `<div class="tree">★★★ ${D.skill3.name}: ${D.skill3.line}<br>★★★★ ${D.masteries.map(m => m.icon + ' ' + m.name).join(' or ')}</div>` : ''}</div>`;
       list.appendChild(it);
     });
-    const ok = hasHero();
-    const it = el('div', 'bitem' + (ok ? '' : ' locked'));
-    it.innerHTML = `<img src="img/hero.webp" alt=""><div><b>${ok ? HERO.name : '???'}</b><p>${ok ? 'Hero. ' + HERO.line + ' Pounces on big foes.' : '🔒 Unlock: ' + unlockText(unlockOf('hero', 'hero'))}</p></div>`;
-    list.appendChild(it);
+    list.appendChild(el('div', 'bhd', 'Heroes'));
+    HERO_ORDER.forEach(id => {
+      const H = HEROES[id], ok = ownsHero(id);
+      const it = el('div', 'bitem' + (ok ? '' : ' locked'));
+      it.innerHTML = `<img src="img/${H.img}.webp" alt="" loading="lazy"><div><b>${ok ? H.name : '???'}</b> <span class="chips" style="display:inline-flex"><span>🦸 Hero</span></span><p>${ok ? H.line + ' Pounces on big foes.' : '🔒 Unlock: ' + unlockText(unlockOf('hero', id))}</p></div>`;
+      list.appendChild(it);
+    });
   } else if (tab === 'skills') {
     SKILL_ORDER.forEach(k => {
       const D = SKILLS[k], ok = hasSkill(k), u = unlockOf('skill', k);
@@ -978,7 +1039,7 @@ $('tSound').onclick = () => { Audio2.init(); SAVE.music = SAVE.sfx = !(SAVE.musi
 let logoTaps = 0, logoT = 0;
 $('tLogo').onclick = () => {
   const now = performance.now(); logoTaps = now - logoT < 900 ? logoTaps + 1 : 1; logoT = now;
-  if (logoTaps >= 5) { logoTaps = 0; SAVE.dev = !SAVE.dev; persist(); Audio2.init(); Audio2.sfx(SAVE.dev ? 'unlock' : 'close'); UI.toast(SAVE.dev ? 'Tester mode ON' : 'Tester mode off', SAVE.dev ? 'Everything is unlocked' : 'Back to your own progress', 'star'); }
+  if (logoTaps >= 5) { logoTaps = 0; SAVE.dev = !SAVE.dev; persist(); Audio2.init(); Audio2.sfx(SAVE.dev ? 'unlock' : 'close'); if (SAVE.dev && !SAVE.devGems) { SAVE.devGems = 1; addGems(3000); } UI.toast(SAVE.dev ? 'Tester mode ON' : 'Tester mode off', SAVE.dev ? 'Everything is unlocked, with 💎 to test the Shop' : 'Back to your own progress', 'star'); }
 };
 
 /* age gate (neutral): it only decides which kind of ads are shown */

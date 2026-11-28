@@ -11,7 +11,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = (Math.
 
 /* ---------- images ---------- */
 const IMG = {}, WHITE = {};
-const CORE = ['hero', 'coin', 'heart', 'star', 'gift', 'meteor', 'moon', 'bolt', 'mochi', 'mochi_point', 'mochi_cheer', 'mochi_worry', 'logo', 'hole', 'mound',
+const CORE = ['hero', 'gem', 'i_wind', 'i_freeze', 'i_cake', 'coin', 'heart', 'star', 'gift', 'meteor', 'moon', 'bolt', 'mochi', 'mochi_point', 'mochi_cheer', 'mochi_worry', 'logo', 'hole', 'mound',
   'i_catnip', 'i_web', 'i_horn', 'i_tornado', 'i_fish', 'i_storm', 'i_ice', 'i_warn', 'i_clock', 'i_starbreak', 'i_note', 'mouse', 'goldmouse', 'title', 'sea',
   ...CAT_ORDER.map(t => t + '1'), 'kitten1', ...ISLANDS.map(i => i.icon)];
 const loading = {};
@@ -203,7 +203,7 @@ function loadSave() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
   if (!s) { try { const o = JSON.parse(localStorage.getItem('wwd2_save') || 'null'); if (o && o.by) s = { by: o.by, child: !!o.child, music: o.music, sfx: o.sfx, voice: o.voice }; } catch (e) {} }
-  return Object.assign({ by: null, child: false, st: {}, clear: {}, music: true, sfx: true, voice: true, bonus: 0, seen: {}, words: { right: 0, asked: 0 }, team: null, dev: false }, s || {});
+  return Object.assign({ by: null, child: false, st: {}, clear: {}, music: true, sfx: true, voice: true, bonus: 0, seen: {}, words: { right: 0, asked: 0 }, team: null, dev: false, gems: 0, own: {}, up: {}, hero: 'hero' }, s || {});
 }
 let SAVE = loadSave();
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE)); } catch (e) {} }
@@ -218,16 +218,19 @@ const islandOpen = ii => SAVE.dev || ii === 0 || cleared(ISLANDS[ii - 1].id) >= 
 const stageOpen = (ii, s) => SAVE.dev || (islandOpen(ii) && s <= cleared(ISLANDS[ii].id));
 function unlockOpen(u) {
   if (SAVE.dev) return true;
+  if (u.gems) return !!SAVE.own[u.k + ':' + u.id];
   if (u.clear) return cleared(u.clear[0]) >= u.clear[1];
   if (u.stars) return totalStars() >= u.stars;
   return true;
 }
 function unlockText(u) {
+  if (u.gems) return 'buy for ' + u.gems + ' 💎 in the Shop';
   if (u.clear) { const isl = ISLANDS.find(i => i.id === u.clear[0]); return 'win ' + isl.name + ' ' + CEFR[u.clear[1] - 1]; }
   if (u.stars) return 'collect ' + u.stars + ' ⭐';
   return '';
 }
 function unlockShort(u) {
+  if (u.gems) return u.gems + ' 💎';
   if (u.clear) { const isl = ISLANDS.find(i => i.id === u.clear[0]); return (isl.id === 'home' ? 'Home' : isl.topic) + ' ' + CEFR[u.clear[1] - 1]; }
   return u.stars ? u.stars + ' ⭐' : '';
 }
@@ -235,6 +238,19 @@ const unlockOf = (k, id) => UNLOCKS.find(u => u.k === k && u.id === id);
 const hasCat = t => unlockOpen(unlockOf('cat', t));
 const hasSkill = t => unlockOpen(unlockOf('skill', t));
 const hasHero = () => unlockOpen(unlockOf('hero', 'hero'));
+const ownsHero = id => hasHero() && unlockOpen(unlockOf('hero', id));
+const heroDef = () => HEROES[ownsHero(SAVE.hero) ? SAVE.hero : 'hero'];
+/* diamonds and Cat Gym levels (robots in SIM mode get the level a player is expected to have at that stage) */
+const upLv = (type, tr) => SIM.on ? (SIM.up || 0) : ((SAVE.up[type] || {})[tr] || 0);
+const hasSp = type => !SIM.on && !!(SAVE.up[type] || {}).sp;
+function addGems(n) { SAVE.gems = Math.max(0, (SAVE.gems || 0) + Math.round(n)); persist(); }
+function spendGems(n) { if ((SAVE.gems || 0) < n) return false; SAVE.gems -= n; persist(); return true; }
+/* players who earned a cat under the old star rules keep it */
+(function keepOldCats() {
+  if (SAVE.v4) return;
+  for (const u of UNLOCKS) if (u.old && (u.old.clear ? cleared(u.old.clear[0]) >= u.old.clear[1] : totalStars() >= u.old.stars)) SAVE.own[u.k + ':' + u.id] = 1;
+  SAVE.v4 = 1; persist();
+})();
 function currentTeam() {
   const t = SAVE.team || { cats: [], skills: [] };
   let cats = t.cats.filter(hasCat), skills = t.skills.filter(hasSkill);

@@ -38,6 +38,12 @@ function render() {
   if (UI.drag) drawDrag(UI.drag);
   if (G.tintT > 0 && G.tint) { g.globalAlpha = Math.min(1, G.tintT); g.fillStyle = G.tint; g.fillRect(0, 0, WORLD_W, WORLD_H); g.globalAlpha = 1; }
   if (B.freezeT > 0) { g.fillStyle = `rgba(186,230,253,${0.18 * Math.min(1, B.freezeT)})`; g.fillRect(0, 0, WORLD_W, WORLD_H); }
+  if (B.windFx > 0) {
+    const a = Math.min(1, B.windFx / 0.4), p = 1.3 - B.windFx;
+    g.save(); g.lineCap = 'round';
+    for (let i = 0; i < 26; i++) { const y = (i * 97 + 40) % 720, x = 1400 - ((p * (1500 + i * 53) + i * 211) % 1700), L = 90 + (i * 37) % 120; g.strokeStyle = `rgba(240,249,255,${(0.25 + (i % 4) * 0.12) * a})`; g.lineWidth = 3 + i % 3; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - L / 2, y - 10 + (i % 5) * 4, x - L, y); g.stroke(); }
+    g.restore();
+  }
   if (B.napFx > 0) { g.fillStyle = `rgba(49,46,129,${0.22 * Math.min(1, B.napFx)})`; g.fillRect(0, 0, WORLD_W, WORLD_H); const p = 1 - B.napFx / 1.5; sprite('moon', lerp(200, 1080, p), 200 - Math.sin(p * Math.PI) * 80, 130, { alpha: Math.sin(p * Math.PI) }); }
   const edge = (col, a) => { g.strokeStyle = col.replace('A', (a * (0.6 + 0.4 * Math.sin(B.t * 8))).toFixed(2)); g.lineWidth = 14; g.strokeRect(0, 0, WORLD_W, WORLD_H); };
   if (B.buffT > 0) edge('rgba(134,239,172,A)', 0.4);
@@ -111,12 +117,35 @@ function drawArrows() {
     }
   }
 }
+/* a locked build spot: a padlock, its price, and a gold ring and star on prime spots */
+function drawLock(p, pulse) {
+  const cost = padPrice(p), can = B.coins >= cost, prime = p.tier === 2, open = UI.ring && UI.ring.pad === p;
+  g.fillStyle = 'rgba(41,28,20,0.5)'; g.beginPath(); g.ellipse(p.x, p.y, 41, 30, 0, 0, 6.283); g.fill();
+  g.strokeStyle = prime ? `rgba(250,204,21,${0.75 + 0.25 * pulse})` : open ? 'rgba(255,255,255,0.9)' : 'rgba(255,247,237,0.5)'; g.lineWidth = prime ? 4 : 2.5; g.setLineDash(prime ? [] : [7, 6]);
+  g.beginPath(); g.ellipse(p.x, p.y, 41, 30, 0, 0, 6.283); g.stroke(); g.setLineDash([]);
+  const x = p.x, y = p.y - 10 - (can ? pulse * 2 : 0);
+  g.strokeStyle = '#f5f5f4'; g.lineWidth = 4.5; g.lineCap = 'round'; g.beginPath(); g.arc(x, y - 5, 7.5, Math.PI, 0); g.stroke();
+  g.fillStyle = can ? '#facc15' : '#a8a29e'; roundRect(x - 11.5, y - 5, 23, 17, 4.5); g.fill(); g.strokeStyle = '#44403c'; g.lineWidth = 2; g.stroke();
+  g.fillStyle = '#44403c'; g.beginPath(); g.arc(x, y + 2, 2.6, 0, 6.283); g.fill(); g.fillRect(x - 1.1, y + 2, 2.2, 6);
+  if (prime) {
+    const sx = x + 27, sy = p.y - 27; g.beginPath();
+    for (let i = 0; i < 10; i++) { const r = i % 2 ? 5.5 : 12.5, a = -Math.PI / 2 + i * Math.PI / 5; g[i ? 'lineTo' : 'moveTo'](sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+    g.closePath(); g.fillStyle = '#facc15'; g.fill(); g.strokeStyle = '#92400e'; g.lineWidth = 2; g.lineJoin = 'round'; g.stroke();
+  }
+  const txt = String(cost); g.font = '700 19px Fredoka, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const w = g.measureText(txt).width + 34, px = x - w / 2, py = p.y + 11;
+  g.fillStyle = can ? '#16a34a' : 'rgba(41,28,20,0.88)'; roundRect(px, py, w, 25, 12.5); g.fill(); g.strokeStyle = can ? '#fff' : 'rgba(255,247,237,0.6)'; g.lineWidth = 1.8; g.stroke();
+  sprite('coin', px + 14, py + 22, 20);
+  g.fillStyle = can ? '#fff' : '#fde68a'; g.fillText(txt, px + 27, py + 13.5);
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+}
 function drawPads() {
   const minCost = Math.min(...B.team.map(t => CATS[t].cost));
   for (const p of B.pads) {
     const hl = UI.highlightPad === p.i;
     if (p.cat && !hl) continue;
-    const dragOk = UI.drag && !p.cat;
+    if (p.locked) { drawLock(p, 0.5 + 0.5 * Math.sin(B.t * 3 + p.i)); continue; }
+    const dragOk = false;   /* cats cannot be moved to an empty spot */
     const afford = B.coins >= minCost;
     const pulse = 0.5 + 0.5 * Math.sin(B.t * 3 + p.i);
     if (hl) {
@@ -266,7 +295,15 @@ function drawUnit(u) {
   if (isHero && u.sel) { g.strokeStyle = `rgba(134,239,172,${0.6 + 0.3 * Math.sin(B.t * 6)})`; g.lineWidth = 4; g.beginPath(); g.ellipse(u.x, u.y + 2, 34, 14, 0, 0, 6.283); g.stroke(); }
   shadow(u.x, u.y + 2, isHero ? 52 : 30, 0.28);
   const lx = u.lunge > 0 ? u.face * 8 * (u.lunge / 0.15) : 0;
-  sprite(isHero ? 'hero' : 'kitten' + (u.owner.rank + 1), u.x + lx, u.y + 4 - bob - jz, h, { flip: u.face < 0, flash: u.flash, rot: u.lunge > 0 ? u.face * 0.15 : 0 });
+  let name = isHero ? HERO.img : 'kitten' + (u.owner.rank + 1), hh = h;
+  if (isHero) {
+    /* pose frames: idle, two running frames, one attack frame */
+    if (u.walk !== u._pw) { u._pw = u.walk; u._mv = B.t; }
+    if (u.lunge > 0 || u.jump) u._at = B.t;
+    const pose = B.t - (u._at ?? -9) < 0.3 ? '_a' : B.t - (u._mv ?? -9) < 0.12 ? (Math.floor(walk * 6.5) % 2 ? '_w2' : '_w1') : '';
+    if (pose && IMG[name + pose] && IMG[name]) { hh = h * IMG[name + pose].height / IMG[name].height; name += pose; }
+  }
+  sprite(name, u.x + lx, u.y + 4 - bob - jz, hh, { flip: u.face < 0, flash: u.flash, rot: u.lunge > 0 && !isHero ? u.face * 0.15 : 0 });
   if (!isHero && u.owner.mastery === 'ninja') { g.fillStyle = '#6d28d9'; g.fillRect(u.x - 12, u.y - h * 0.62 - bob, 24, 5); }
   if (!isHero && u.owner.rank >= 2 && !u.owner.mastery) { g.strokeStyle = 'rgba(147,197,253,0.6)'; g.lineWidth = 2; g.beginPath(); g.arc(u.x, u.y - h / 2 - bob, h * 0.6, 0, 6.283); g.stroke(); }
 }

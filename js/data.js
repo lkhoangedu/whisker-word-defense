@@ -87,11 +87,46 @@ const CATS = {
 const CAT_ORDER = ['archer', 'guard', 'chef', 'wizard', 'bell', 'frost', 'cannon', 'ninja', 'rock', 'fortune', 'astro', 'dragon'];
 const catImg = (t, rank = 0) => t + (rank + 1);
 
-const HERO = { name: 'Captain Whiskers', img: 'hero', hp: 420, dmg: 24, rate: 0.8, speed: 125, line: 'Tap him, then tap the road.', pounceCd: 9, pounceDmg: 90, respawn: 12 };
+/* ---------- Heroes: one walks the road each game. Stronger ones are bought with diamonds. ---------- */
+const HEROES = {
+  hero:    { name: 'Captain Whiskers', short: 'Captain', img: 'hero', hp: 420, dmg: 24, rate: 0.8, speed: 125, pounceCd: 9, pounceDmg: 90, pounceR: 80, stun: 0.6, respawn: 12,
+             line: 'Tap him, then tap the road.', chips: ['🐾 Pounce', '🚧 Blocks'], col: '#fdba74' },
+  thunder: { name: 'Dame Thunderpaw', short: 'Dame', img: 'hero_thunder', gems: 600, hp: 780, dmg: 40, rate: 0.85, speed: 118, pounceCd: 9, pounceDmg: 170, pounceR: 120, stun: 1.8, respawn: 11,
+             line: 'Her hammer slam stuns every foe around.', chips: ['🔨 Stun slam', '🛡️ Very tough'], col: '#fde047' },
+  shogun:  { name: 'Shogun Shadowtail', short: 'Shogun', img: 'hero_shogun', gems: 1500, hp: 980, dmg: 62, rate: 0.55, speed: 170, pounceCd: 5.5, pounceDmg: 300, pounceR: 95, stun: 0.8, respawn: 8,
+             line: 'Lightning-fast slashes. Pounces twice as often.', chips: ['⚔️ Fast slashes', '💨 Very quick'], col: '#fca5a5' }
+};
+const HERO_ORDER = ['hero', 'thunder', 'shogun'];
+let HERO = HEROES.hero;
+
+/* ---------- Diamonds: the second currency. They drop in games, stay with the player, and buy cats, heroes, training and power skills. ---------- */
+const GEM = { drop: 0.05, gold: 3, mid: 6, boss: 12, win: [6, 8, 10, 12, 14, 16], star: 2 };
+/* Cat Gym: five levels on each track, then one special lesson per cat */
+const UP = {
+  cost: [15, 30, 50, 80, 120], special: 300,
+  tracks: [{ id: 'pow', icon: '💪', name: 'Power', line: '+6% damage' }, { id: 'spd', icon: '⚡', name: 'Speed', line: '+5% attack speed' }, { id: 'rng', icon: '🎯', name: 'Reach', line: '+4% range' }],
+  per: { pow: 0.06, spd: 0.05, rng: 0.04 },
+  guard: { pow: '+6% kitten damage', spd: '+8% kitten health', rng: '+4% move range' }, bell: { pow: '+2% cheer' }
+};
+const SPECIALS = {
+  archer: { name: 'Sharp Eye', line: '15% of shots hit twice as hard.' }, guard: { name: 'Extra Kitten', line: 'One more kitten on the road.' },
+  chef: { name: 'Big Ladle', line: 'Soup splashes 25% wider.' }, wizard: { name: 'Long Chain', line: 'Lightning jumps to 2 more foes.' },
+  bell: { name: 'Loud Bell', line: 'Cheers one more cat.' }, frost: { name: 'Deep Chill', line: 'Slows foes even more.' },
+  cannon: { name: 'Big Barrel', line: 'Blasts are 25% wider.' }, ninja: { name: 'Sharp Stars', line: '15% of stars hit twice as hard.' },
+  rock: { name: 'Big Amp', line: 'Sound waves reach 20% further.' }, fortune: { name: 'Lucky Day', line: '40% more free coins.' },
+  astro: { name: 'Overcharge', line: 'Lasers hit 20% harder.' }, dragon: { name: 'Hot Breath', line: 'Flames burn 20% hotter.' }
+};
+/* Power skills cost diamonds, need no answer and are very strong */
+const GEM_SKILLS = {
+  wind:   { name: 'Strong Wind', img: 'i_wind', gems: 30, cd: 45, line: 'Sweeps every foe back to the start!' },
+  freeze: { name: 'Big Freeze', img: 'i_freeze', gems: 20, cd: 45, line: 'Freezes every foe for 8 seconds.' },
+  cake:   { name: 'Heart Cake', img: 'i_cake', gems: 40, cd: 60, line: 'Bakes 5 hearts back.' }
+};
+const GEM_SKILL_ORDER = ['wind', 'freeze', 'cake'];
 
 /* ---------- Skills (pick up to 3 per game). Each one needs a right English answer to fire. ---------- */
 const SKILLS = {
-  meteor:  { name: 'Meteor', img: 'meteor', cd: 70, aim: true, line: 'Tap the road: three burning meteors.' },
+  meteor:  { name: 'Meteor', img: 'meteor', cd: 70, aim: true, line: 'Tap the road: three small meteors.' },
   nap:     { name: 'Nap Time', img: 'moon', cd: 95, line: 'All foes sleep and take extra damage.' },
   catnip:  { name: 'Catnip Party', img: 'i_catnip', cd: 80, line: 'All cats attack 60% faster.' },
   yarn:    { name: 'Sticky Yarn', img: 'i_web', cd: 55, aim: true, line: 'Tap the road: a big web holds foes.' },
@@ -102,17 +137,18 @@ const SKILLS = {
 };
 const SKILL_ORDER = ['meteor', 'nap', 'catnip', 'yarn', 'rush', 'tornado', 'fish', 'thunder'];
 
-/* ---------- Unlocks: by clearing stages, beating island bosses, or collecting stars ---------- */
+/* ---------- Unlocks: the first cats and all skills by clearing stages or collecting stars; the other cats cost diamonds (old = the rule before diamonds) ---------- */
 const UNLOCKS = [
   { k: 'cat', id: 'archer' }, { k: 'cat', id: 'guard' },
   { k: 'cat', id: 'chef', clear: ['home', 1] },
   { k: 'cat', id: 'wizard', clear: ['home', 2] }, { k: 'skill', id: 'meteor', clear: ['home', 2] },
   { k: 'hero', id: 'hero', clear: ['home', 3] }, { k: 'cat', id: 'bell', clear: ['home', 3] }, { k: 'skill', id: 'nap', clear: ['home', 3] },
   { k: 'skill', id: 'catnip', clear: ['home', 4] },
-  { k: 'cat', id: 'frost', stars: 10 }, { k: 'skill', id: 'yarn', stars: 16 }, { k: 'skill', id: 'rush', stars: 24 },
-  { k: 'skill', id: 'tornado', stars: 32 }, { k: 'cat', id: 'fortune', stars: 40 }, { k: 'skill', id: 'thunder', stars: 50 }, { k: 'cat', id: 'dragon', stars: 70 },
-  { k: 'cat', id: 'cannon', clear: ['energy', 2] }, { k: 'cat', id: 'ninja', clear: ['environment', 2] }, { k: 'cat', id: 'rock', clear: ['geography', 2] },
-  { k: 'skill', id: 'fish', clear: ['biology', 2] }, { k: 'cat', id: 'astro', clear: ['technology', 2] }
+  { k: 'cat', id: 'frost', gems: 200, old: { stars: 10 } }, { k: 'skill', id: 'yarn', stars: 16 }, { k: 'skill', id: 'rush', stars: 24 },
+  { k: 'skill', id: 'tornado', stars: 32 }, { k: 'cat', id: 'fortune', gems: 200, old: { stars: 40 } }, { k: 'skill', id: 'thunder', stars: 50 }, { k: 'cat', id: 'dragon', gems: 1000, old: { stars: 70 } },
+  { k: 'cat', id: 'cannon', gems: 400, old: { clear: ['energy', 2] } }, { k: 'cat', id: 'ninja', gems: 400, old: { clear: ['environment', 2] } }, { k: 'cat', id: 'rock', gems: 400, old: { clear: ['geography', 2] } },
+  { k: 'skill', id: 'fish', clear: ['biology', 2] }, { k: 'cat', id: 'astro', gems: 1000, old: { clear: ['technology', 2] } },
+  { k: 'hero', id: 'thunder', gems: 600 }, { k: 'hero', id: 'shogun', gems: 1500 }
 ];
 
 /* ---------- Foes ----------
@@ -272,52 +308,52 @@ const FINAL_HP = [1000, 2300, 3700, 5400, 7600, 10500];
 /*TUNE-BEGIN*/
 const TUNE = {
   home: [
-    { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 2800, mid: [1230, 1970], par: 265 },
-    { hp: [1.67, 1.76, 2.09, 2.81, 3.79, 4.63, 5.15, 6.46, 8.14, 9.58], boss: 5370, mid: [760, 1210], par: 370 },
-    { hp: [2.12, 2.38, 2.78, 2.94, 3.46, 4.41, 5.62, 7.28, 9.69, 13, 16.7, 20.4], boss: 14280, mid: [860, 1080], par: 510 },
-    { hp: [3.28, 3.32, 3.64, 5.09, 6.73, 7.43, 8.05, 8.95, 10.5, 14.7, 20, 23.3, 24.9, 25.3], boss: 16120, mid: [1490, 5180], par: 580 },
-    { hp: [5.05, 5.05, 5.05, 6.19, 6.88, 7.25, 10.2, 14.2, 16.3, 17.4, 20.8, 23.9, 31.6, 42, 55, 67.9], boss: 56560, mid: [1510, 6910], par: 650 },
-    { hp: [3.53, 3.53, 3.53, 3.53, 4.76, 6.65, 8.8, 10.4, 11.3, 11.3, 11.3, 11.3, 12.4, 17.4, 24.4, 28.6, 28.6, 34.6], boss: 44900, mid: [1440, 3930], par: 680 }
+    { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 2800, mid: [1230, 1970], par: 275 },
+    { hp: [1.42, 1.49, 1.77, 2.38, 3.21, 3.92, 4.36, 5.46, 6.89, 8.11], boss: 4850, mid: [690, 1100], par: 385 },
+    { hp: [1.2, 1.34, 1.57, 1.67, 1.96, 2.49, 3.17, 4.11, 5.47, 7.34, 9.46, 11.5], boss: 8210, mid: [610, 770], par: 495 },
+    { hp: [1.57, 1.59, 1.75, 2.45, 3.23, 3.57, 3.86, 4.3, 5.03, 7.03, 9.62, 11.2, 12, 12.1], boss: 8410, mid: [960, 3330], par: 525 },
+    { hp: [2.25, 2.25, 2.25, 2.76, 3.07, 3.24, 4.54, 6.36, 7.28, 7.76, 9.26, 10.7, 14.1, 18.8, 24.6, 30.3], boss: 34870, mid: [930, 4260], par: 655 },
+    { hp: [1.22, 1.22, 1.22, 1.22, 1.65, 2.3, 3.06, 3.61, 3.94, 3.94, 3.94, 3.94, 4.31, 6.04, 8.45, 9.93, 9.93, 12], boss: 15610, mid: [760, 2080], par: 645 }
   ],
   energy: [
-    { hp: [3.1, 3.1, 3.1, 3.1, 3.1, 3.13, 3.74, 4.68], boss: 1870, mid: [620, 990], par: 290 },
-    { hp: [2.6, 2.62, 2.67, 2.79, 3.58, 4.78, 6.48, 8.82, 11.3, 12.9], boss: 7700, mid: [770, 1230], par: 375 },
-    { hp: [3.89, 3.89, 4.55, 6.38, 8, 10.3, 11.7, 12.2, 15.1, 20.1, 25.1, 28.5], boss: 21910, mid: [2190, 2740], par: 545 },
-    { hp: [3.37, 3.46, 3.56, 3.6, 4.34, 5.3, 7.12, 8.98, 12.3, 14.5, 16, 19.4, 22.9, 25.4], boss: 21620, mid: [930, 5000], par: 570 },
-    { hp: [2.86, 3.25, 4.12, 5.12, 5.68, 6.85, 9.03, 10.4, 10.7, 12.7, 14.2, 17.4, 21.6, 24.3, 27.5, 29.6], boss: 23770, mid: [1450, 4820], par: 690 },
-    { hp: [2.9, 3.24, 4.54, 6.1, 6.94, 7.79, 9.46, 12.4, 14.6, 14.8, 17.7, 24.8, 30.5, 32.8, 33.8, 34.6, 35.9, 40.6], boss: 31250, mid: [1690, 8620], par: 795 }
+    { hp: [2.85, 2.85, 2.85, 2.85, 2.85, 2.88, 3.44, 4.31], boss: 1440, mid: [590, 940], par: 330 },
+    { hp: [1.59, 1.61, 1.64, 1.7, 2.18, 2.92, 3.97, 5.4, 6.92, 7.87], boss: 4650, mid: [570, 910], par: 415 },
+    { hp: [1.46, 1.46, 1.71, 2.39, 3, 3.85, 4.39, 4.58, 5.66, 7.55, 9.44, 10.7], boss: 12170, mid: [1220, 1520], par: 590 },
+    { hp: [1.27, 1.31, 1.33, 1.35, 1.64, 1.99, 2.67, 3.38, 4.62, 5.45, 6, 7.27, 8.62, 9.52], boss: 5750, mid: [520, 2780], par: 525 },
+    { hp: [1.27, 1.44, 1.82, 2.27, 2.51, 3.03, 3.99, 4.61, 4.75, 5.63, 6.27, 7.71, 9.52, 10.7, 12.2, 13.1], boss: 11800, mid: [890, 2950], par: 600 },
+    { hp: [1.04, 1.16, 1.63, 2.18, 2.5, 2.8, 3.4, 4.44, 5.24, 5.32, 6.37, 8.92, 11, 11.8, 12.1, 12.4, 12.9, 14.6], boss: 9980, mid: [920, 4670], par: 695 }
   ],
   environment: [
-    { hp: [2.36, 2.36, 2.57, 2.68, 2.98, 3.16, 3.38, 3.4], boss: 990, mid: [600, 950], par: 300 },
-    { hp: [1.84, 1.94, 2.08, 2.15, 2.16, 2.3, 2.99, 4.14, 5.48, 6.45], boss: 3610, mid: [430, 690], par: 345 },
-    { hp: [3.62, 3.76, 3.98, 3.98, 3.98, 4.93, 5.72, 5.9, 7.16, 7.9, 8.02, 9.8], boss: 7060, mid: [990, 1270], par: 445 },
-    { hp: [4.65, 4.65, 5.3, 5.77, 5.77, 5.77, 6.58, 7.67, 10.7, 15, 21, 25.2, 30.9, 35.9], boss: 31820, mid: [1160, 4830], par: 565 },
-    { hp: [4.82, 4.82, 5.75, 6.96, 7.23, 7.7, 7.83, 8.37, 9.23, 12.9, 16.8, 18.4, 21.9, 24.1, 28.9, 35.4], boss: 36020, mid: [1510, 5270], par: 630 },
-    { hp: [4.76, 4.76, 5.68, 6.7, 7.35, 7.75, 8.26, 9.8, 13.1, 17.4, 20.9, 22.5, 22.5, 22.5, 22.9, 30.4, 40.3, 46.3], boss: 51960, mid: [1610, 7480], par: 785 }
+    { hp: [2.17, 2.17, 2.36, 2.47, 2.74, 2.91, 3.11, 3.13], boss: 850, mid: [570, 910], par: 285 },
+    { hp: [1.22, 1.29, 1.39, 1.43, 1.44, 1.52, 1.99, 2.75, 3.65, 4.28], boss: 2290, mid: [340, 540], par: 325 },
+    { hp: [3.06, 3.18, 3.37, 3.37, 3.37, 4.18, 4.84, 5, 6.06, 6.69, 6.79, 8.3], boss: 6380, mid: [890, 1150], par: 485 },
+    { hp: [2.23, 2.23, 2.53, 2.76, 2.76, 2.76, 3.15, 3.66, 5.12, 7.18, 10.1, 12.1, 14.8, 17.2], boss: 18400, mid: [750, 3110], par: 565 },
+    { hp: [2.13, 2.13, 2.55, 3.08, 3.2, 3.4, 3.46, 3.69, 4.08, 5.7, 7.42, 8.14, 9.67, 10.7, 12.8, 15.6], boss: 19860, mid: [930, 3230], par: 610 },
+    { hp: [1.94, 1.94, 2.32, 2.73, 3, 3.16, 3.37, 4, 5.34, 7.08, 8.53, 9.17, 9.17, 9.17, 9.37, 12.4, 16.4, 18.9], boss: 14520, mid: [940, 4370], par: 625 }
   ],
   geography: [
-    { hp: [2.4, 2.4, 2.98, 3.58, 3.64, 3.64, 3.85, 4.66], boss: 1680, mid: [730, 1170], par: 245 },
-    { hp: [1.48, 1.48, 1.94, 2.47, 2.63, 2.76, 3.86, 5.41, 7.09, 7.9], boss: 2420, mid: [600, 960], par: 285 },
-    { hp: [3.23, 3.23, 3.83, 4.52, 4.97, 5.67, 5.95, 5.95, 5.95, 5.95, 8.08, 10.3], boss: 4360, mid: [1250, 1760], par: 405 },
-    { hp: [4.28, 4.37, 5.26, 6.56, 6.56, 6.56, 6.56, 6.56, 8.34, 9.9, 10.8, 14.2, 18.6, 23.6], boss: 11790, mid: [1400, 3390], par: 615 },
-    { hp: [2.77, 2.77, 3.86, 5.33, 6.33, 6.69, 6.8, 8.36, 9.9, 10.7, 10.9, 11.3, 12.3, 12.3, 12.3, 14.3], boss: 10000, mid: [1690, 4410], par: 690 },
-    { hp: [3.77, 3.98, 5.51, 7.37, 8.42, 8.65, 9.17, 11.6, 14.4, 15.6, 17.7, 17.7, 17.7, 17.7, 17.7, 17.7, 22.4, 29.7], boss: 27980, mid: [1860, 6120], par: 840 }
+    { hp: [2.4, 2.4, 2.98, 3.58, 3.64, 3.64, 3.85, 4.66], boss: 1510, mid: [730, 1170], par: 205 },
+    { hp: [1.36, 1.36, 1.78, 2.27, 2.42, 2.54, 3.55, 4.98, 6.52, 7.27], boss: 2070, mid: [570, 910], par: 275 },
+    { hp: [2.97, 2.97, 3.52, 4.16, 4.57, 5.22, 5.47, 5.47, 5.47, 5.47, 7.43, 9.49], boss: 3740, mid: [1190, 1670], par: 405 },
+    { hp: [3.08, 3.14, 3.78, 4.72, 4.72, 4.72, 4.72, 4.72, 6, 7.13, 7.76, 10.2, 13.4, 17], boss: 7840, mid: [1150, 2780], par: 620 },
+    { hp: [2.17, 2.17, 3.02, 4.17, 4.95, 5.23, 5.32, 6.54, 7.74, 8.4, 8.55, 8.85, 9.59, 9.59, 9.59, 11.2], boss: 4590, mid: [1460, 3800], par: 680 },
+    { hp: [3.91, 4.12, 5.72, 7.65, 8.73, 8.98, 9.51, 12, 14.9, 16.2, 18.4, 18.4, 18.4, 18.4, 18.4, 18.4, 23.2, 30.8], boss: 25740, mid: [1900, 6250], par: 855 }
   ],
   biology: [
-    { hp: [0.74, 1.04, 1.45, 1.99, 2.15, 2.17, 2.48, 2.69], boss: 1080, mid: [430, 690], par: 230 },
-    { hp: [1.61, 1.75, 1.84, 2.14, 2.34, 2.44, 2.77, 3.69, 5.07, 6.32], boss: 3540, mid: [470, 750], par: 350 },
-    { hp: [2.43, 2.43, 2.43, 2.89, 3.18, 3.35, 3.52, 3.86, 5.4, 7.56, 10.4, 11.9], boss: 7790, mid: [670, 1030], par: 440 },
-    { hp: [0.69, 0.69, 0.69, 0.89, 1.05, 1.19, 1.43, 1.71, 2.37, 3.2, 4.3, 5.91, 7.88, 9.46], boss: 5840, mid: [220, 1100], par: 440 },
-    { hp: [0.73, 0.73, 0.73, 0.74, 0.77, 0.8, 0.86, 1.13, 1.58, 2.21, 3.11, 4.25, 5.35, 6.11, 6.92, 7.94], boss: 5070, mid: [170, 1030], par: 520 },
-    { hp: [0.65, 0.65, 0.65, 0.65, 0.66, 0.68, 0.75, 1.04, 1.44, 1.93, 2.55, 3.55, 4.96, 6.96, 9.74, 12, 13.3, 15.3], boss: 19680, mid: [150, 1220], par: 635 }
+    { hp: [0.74, 1.04, 1.45, 1.99, 2.15, 2.17, 2.48, 2.69], boss: 1080, mid: [430, 690], par: 210 },
+    { hp: [1.61, 1.75, 1.84, 2.14, 2.34, 2.44, 2.77, 3.69, 5.07, 6.32], boss: 3540, mid: [470, 750], par: 270 },
+    { hp: [1.36, 1.36, 1.36, 1.63, 1.78, 1.89, 1.98, 2.17, 3.04, 4.26, 5.85, 6.73], boss: 5520, mid: [480, 730], par: 355 },
+    { hp: [0.42, 0.42, 0.42, 0.54, 0.64, 0.73, 0.88, 1.04, 1.44, 1.95, 2.63, 3.61, 4.82, 5.79], boss: 3170, mid: [170, 820], par: 295 },
+    { hp: [0.77, 0.77, 0.77, 0.78, 0.8, 0.85, 0.91, 1.19, 1.66, 2.32, 3.27, 4.48, 5.63, 6.44, 7.29, 8.37], boss: 5230, mid: [170, 1070], par: 415 },
+    { hp: [0.69, 0.69, 0.69, 0.69, 0.7, 0.72, 0.79, 1.09, 1.52, 2.03, 2.69, 3.74, 5.23, 7.33, 10.3, 12.6, 14, 16.1], boss: 20300, mid: [150, 1260], par: 550 }
   ],
   technology: [
-    { hp: [2.16, 2.34, 2.82, 3.16, 3.34, 3.53, 3.74, 4.15], boss: 1350, mid: [670, 1070], par: 255 },
-    { hp: [1.93, 1.93, 2.4, 2.6, 2.6, 2.6, 2.88, 4.04, 5.44, 6.35], boss: 3560, mid: [520, 830], par: 310 },
-    { hp: [2.88, 2.92, 3.06, 3.06, 3.06, 3.77, 4.58, 4.84, 5.11, 5.26, 7.14, 9.11], boss: 6560, mid: [750, 980], par: 415 },
-    { hp: [6.95, 7.68, 8.75, 9.89, 10.7, 11.2, 11.2, 11.2, 11.2, 11.5, 14.2, 18.5, 22.9, 25.4], boss: 22500, mid: [2160, 3710], par: 545 },
-    { hp: [7.89, 7.89, 10.1, 12.9, 14.7, 14.7, 14.7, 16.1, 16.9, 17.6, 20.8, 24.7, 24.7, 24.7, 24.7, 24.7], boss: 24660, mid: [2810, 6390], par: 660 },
-    { hp: [7.96, 8.06, 10.4, 13.7, 15.6, 15.6, 15.6, 19.5, 23.8, 26.7, 29.9, 34.9, 37.8, 37.8, 37.8, 43.3, 43.3, 43.3], boss: 51240, mid: [3060, 11020], par: 750 }
+    { hp: [2.16, 2.34, 2.82, 3.16, 3.34, 3.53, 3.74, 4.15], boss: 1090, mid: [670, 1070], par: 255 },
+    { hp: [1.93, 1.93, 2.4, 2.6, 2.6, 2.6, 2.88, 4.04, 5.44, 6.35], boss: 3560, mid: [520, 830], par: 335 },
+    { hp: [2.44, 2.47, 2.59, 2.59, 2.59, 3.19, 3.87, 4.09, 4.32, 4.45, 6.04, 7.71], boss: 5940, mid: [680, 890], par: 420 },
+    { hp: [5.44, 6.01, 6.84, 7.74, 8.4, 8.73, 8.73, 8.73, 8.73, 9.01, 11.1, 14.4, 17.9, 19.9], boss: 19410, mid: [1860, 3200], par: 545 },
+    { hp: [5.16, 5.16, 6.59, 8.47, 9.58, 9.58, 9.58, 10.6, 11, 11.5, 13.6, 16.2, 16.2, 16.2, 16.2, 16.2], boss: 19120, mid: [2180, 4950], par: 620 },
+    { hp: [5.64, 5.71, 7.37, 9.72, 11, 11, 11, 13.8, 16.9, 18.9, 21.1, 24.7, 26.8, 26.8, 26.8, 30.7, 30.7, 30.7], boss: 41660, mid: [2490, 8960], par: 775 }
   ]
 };
 /*TUNE-END*/
@@ -407,8 +443,8 @@ const MOCHI = {
   another: 'Now buy one more Archer!', drag: 'Drag one Archer onto its twin!', merged: 'Two twins make one stronger cat!', go: 'Tap the flag. You’ve got this!',
   gold: 'Golden mouse! Catch it!', meteor: 'Tap Meteor, then tap the road!', hero: 'Tap the Captain, then tap the road.', nap: 'Nap Time puts foes to sleep!',
   gift: 'A gift! Tap it!', merge4: 'Merge ★★★ twins for Mastery!',
-  buy: 'You have coins! Tap a spot to buy a cat.', merge: 'Twins! Drag one onto the other.', train: 'No free spots? Tap a cat, then ⬆️.',
-  move: 'Drag a cat to an empty spot to move it.', bell: 'Bell Cat cheers up its nearest cats!', early: 'Feeling brave? Start early for bonus coins!',
+  buy: 'You have coins! Tap a spot to buy a cat.', merge: 'Twins! Drag one onto the other.', train: 'Tap a cat, then ⬆️ to train it.',
+  lock: 'Tap a 🔒 spot to open it with coins!', bell: 'Bell Cat cheers up its nearest cats!', early: 'Feeling brave? Start early for bonus coins!',
   shortcut: 'Shortcut open! 1 in 3 foes sneak through!', shortcut2: 'Watch the shortcut this round!', hazard: 'Answer right to stop the danger!',
   wrong: 'Oops! Wrong answers help the mice.', mid: 'A mid-boss! Save a skill for it.', shrew: 'It dug under! It pops up soon.', skill: 'Your skills take time to recharge.',
   rally: 'Tap 🚩, then the road: kittens move there!', rallyTip: 'Tap the Commander to move its kittens.',

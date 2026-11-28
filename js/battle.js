@@ -18,14 +18,52 @@ function computeFlags(paths) {
   return out;
 }
 
+/* ---------- build spots: three are open at the start, the rest are bought with coins ----------
+   Every spot opened makes the next one dearer, and a better position (more road in reach) costs more,
+   so the order in which spots are opened matters: prime spots are a bargain early and very dear late. */
+const PAD_STEP = [40, 50, 60, 75, 90, 110, 130, 150, 175, 200], PAD_TIER = [0.7, 1, 1.5], PAD_OPEN = 3;
+const PAD_NAME = [['Quiet spot', 'Sees little road. Cheap.'], ['Good spot', 'Sees a fair bit of road.'], ['⭐ Prime spot', 'Sees the most road.']];
+function padCover(pd, P, r = 180) { let n = 0; for (let d = 0; d < P.len; d += 12) { const p = pathPos(P, d); if (p.x < 0 || p.x > WORLD_W || p.y < 0 || p.y > WORLD_H) continue; if (Math.hypot(p.x - pd.x, (p.y - pd.y) / 0.8) < r) n++; } return n; }
+function setupPads(pads, paths, tut) {
+  const n = pads.length;
+  for (const p of pads) { p.cov = paths.map(P => padCover(p, P)); p.score = p.cov.reduce((a, b) => a + b, 0) / paths.length; }
+  const order = pads.slice().sort((a, b) => b.score - a.score), nPrime = Math.max(1, Math.round(n * 0.25)), nEdge = Math.round(n * 0.3);
+  order.forEach((p, i) => { p.tier = i < nPrime ? 2 : i >= n - nEdge ? 0 : 1; });
+  let open = pads.slice(0, PAD_OPEN);
+  if (!tut) {
+    /* the free spots: never a prime one, not on top of each other, and between them they see every road */
+    const cand = pads.filter(p => p.tier < 2); let bs = -1e9;
+    for (let a = 0; a < cand.length; a++) for (let b = a + 1; b < cand.length; b++) for (let c = b + 1; c < cand.length; c++) {
+      const T = [cand[a], cand[b], cand[c]];
+      let s = T.reduce((q, p) => q + p.score, 0);
+      paths.forEach((P, pi) => { if (!T.some(p => p.cov[pi] >= 6)) s -= 500; });
+      for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) { const dd = dist(T[i].x, T[i].y, T[j].x, T[j].y); if (dd < 170) s -= (170 - dd) * 0.4; }
+      if (s > bs) { bs = s; open = T; }
+    }
+  }
+  pads.forEach(p => { p.locked = !open.includes(p); });
+}
+const padPrice = p => Math.round(PAD_STEP[Math.min(B.padsOpened, PAD_STEP.length - 1)] * PAD_TIER[p.tier] * (1 + 0.1 * B.lv) / 5) * 5;
+function unlockPad(p) {
+  const cost = padPrice(p);
+  if (!p.locked || B.coins < cost) return false;
+  B.coins -= cost; p.locked = false; B.padsOpened++; B.padSpent += cost; B.lastAct = B.t;
+  if (SIM.on) return true;
+  puff(p.x, p.y, 12, 'rgba(214,190,150,0.9)', 16); burst(p.x, p.y - 10, 12, { k: 'chunk', colors: ['#a16207', '#78350f', '#fde68a'], min: 80, max: 200, grav: 600, up: 140 });
+  floatText(p.x, p.y - 50, 'Open!', { size: 22, color: '#fde047' }); Audio2.sfx('build'); UI.hud();
+  UI.onEvent('unlock', { pad: p });
+  return true;
+}
+
 function newBattle(ii, s, team) {
   const S = makeStage(ii, s);
   const paths = S.paths.map(buildPath);
   const pads = S.pads.map(([x, y], i) => {
     let best = null, bp = 0;
     paths.forEach((P, pi) => { const n = nearestOnPath(P, x, y); if (!best || n.dist < best.dist) { best = n; bp = pi; } });
-    return { i, x, y, cat: null, rally: { x: best.x, y: best.y, d: best.d, pi: bp } };
+    return { i, x, y, cat: null, locked: false, tier: 1, rally: { x: best.x, y: best.y, d: best.d, pi: bp } };
   });
+  setupPads(pads, paths, ii === 0 && s === 0);
   const tunnels = S.tunnels.map(([a, b]) => {
     const ent = [], ex = [];
     paths.forEach((P, pi) => {
@@ -37,15 +75,16 @@ function newBattle(ii, s, team) {
   const R = S.rounds.length;
   B = {
     ii, lv: s, S, isl: S.isl, tut: ii === 0 && s === 0, paths, pads, tunnels, cats: [], kittens: [], foes: [], shots: [], bolts: [], decals: [], gifts: [], runners: [], hero: null,
-    team: team.cats.slice(), coins: S.coins + (SAVE.bonus || 0), hearts: S.hearts, maxHearts: S.hearts,
+    team: team.cats.slice(), coins: S.coins + (ii === 0 && s === 0 ? 0 : SAVE.bonus || 0), hearts: S.hearts, maxHearts: S.hearts,
     rounds: S.rounds, w: -1, spawnQ: [], spawnT: 0, spawning: false, nextT: Infinity, nextMax: 20, canCall: true,
     state: 'build', clearGiven: {}, winT: 0, t: 0, clock: 0, speed: 1, slow: 1, paused: false, twist: null, shake: 0, flash: 0,
     skills: {}, stats: { asked: 0, right: 0, wrong: 0, kills: 0, leaked: 0 }, boss: null, buffT: 0, freezeT: 0, fishT: 0, napFx: 0,
     g: { catSlowT: 0, catSlowF: 1, darkT: 0, darkF: 1, fog: false, foeHasteT: 0, foeHasteF: 1, foeInvT: 0, foeRageT: 0, tint: null, tintT: 0, alarm: 0 },
     haz: null, sc: null, scT: 0, quizT: -1, giftsLeft: 1 + Math.floor(R / 6), giftT: rnd(38, 55), ambT: 0, arrowT: 5, continueUsed: false, alt: 0,
-    flags: computeFlags(paths), quipT: 6, linkT: 0, lastAct: 0
+    flags: computeFlags(paths), quipT: 6, linkT: 0, lastAct: 0, gems: 0, gemCd: {}, gemUsed: 0, padsOpened: 0, padSpent: 0
   };
-  SAVE.bonus = 0; persist();
+  HERO = heroDef();
+  if (!B.tut && SAVE.bonus) { SAVE.bonus = 0; persist(); }
   team.skills.forEach(id => B.skills[id] = { cd: SKILLS[id].cd * 0.25, max: SKILLS[id].cd });
   if (hasHero() && !B.tut) B.hero = makeHero();
   FX.length = 0;
@@ -69,7 +108,7 @@ const sellValue = c => Math.round(catValue(c) * 0.7);
 /* ---------- cats ---------- */
 function buildCat(pad, type) {
   const D = CATS[type];
-  if (pad.cat || B.coins < D.cost) return null;
+  if (pad.cat || pad.locked || B.coins < D.cost) return null;
   B.coins -= D.cost;
   const c = { type, rank: 0, mastery: null, pad, x: pad.x, y: pad.y, cd: 0.4, n: 0, sq: 0, flash: 0, face: 1, ph: rnd(0, 6), dropT: 0,
     dizzy: 0, immuneT: 0, debMax: DEBUFF, frozenT: 0, frozenLook: 'ice', sleepT: 0, slowT: 0, slowF: 1, hackT: 0, stormT: 3, starT: 1, ringT: 1, incT: D.incomeT || 0,
@@ -140,7 +179,7 @@ function debuff(c, kind, dur = DEBUFF, look) {
 }
 /* Kitten Guards: the Commander stays on the pad, the kittens stand at a flag you can move inside its reach */
 const GUARD_REACH = [150, 160, 172, 185];
-const guardReach = c => GUARD_REACH[c ? c.rank : 0];
+const guardReach = c => GUARD_REACH[c ? c.rank : 0] * (1 + UP.per.rng * upLv('guard', 'rng'));
 const rallyOf = c => c.rally || c.pad.rally;
 const inReach = (px, py, r, x, y) => Math.hypot(x - px, (y - py) / 0.75) <= r;
 function setRally(c, wx, wy) {
@@ -161,13 +200,13 @@ function updateLinks() {
   for (const c of B.cats) { c.cheer = null; c.links = c.type === 'bell' ? [] : c.links; }
   const others = B.cats.filter(c => c.type !== 'bell');
   const bells = B.cats.filter(b => b.type === 'bell').map(b => {
-    let buff = CATS.bell.buff[b.rank], dmg = 1, crit = 0, coinMul = 1;
+    let buff = CATS.bell.buff[b.rank] + 0.02 * upLv('bell', 'pow'), dmg = 1, crit = 0, coinMul = 1;
     if (b.mastery === 'drum') { buff = 0.7; dmg = 1.3; }
     if (b.mastery === 'lucky') { crit = 0.2; coinMul = 1.5; }
     return { b, buff, dmg, crit, coinMul, coin: b.rank >= 2 ? 2 : 0 };
   }).sort((p, q) => q.buff - p.buff || q.dmg - p.dmg);
   for (const L of bells) {
-    const b = L.b, n = CATS.bell.links[b.rank];
+    const b = L.b, n = CATS.bell.links[b.rank] + (hasSp('bell') ? 1 : 0);
     const near = others.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y));
     const take = near.filter(c => !c.cheer).slice(0, n);
     if (take.length < n) take.push(...near.filter(c => c.cheer && c.cheer.n === 1).slice(0, n - take.length));
@@ -184,7 +223,9 @@ function catStats(c) {
   const D = CATS[c.type], r = c.rank;
   let dmg = (D.dmg || 0) * RANK_DMG[r], rate = (D.rate || 1) * RANK_RATE[r], range = D.range + RANK_RANGE[r];
   let speedMul = 1, crit = 0, dmgMul = 1;
-  if (c.cheer) { speedMul *= 1 + c.cheer.buff; crit = c.cheer.crit; dmgMul = c.cheer.dmg; }
+  dmg *= 1 + UP.per.pow * upLv(c.type, 'pow'); rate /= 1 + UP.per.spd * upLv(c.type, 'spd'); range *= 1 + UP.per.rng * upLv(c.type, 'rng');
+  if (hasSp(c.type)) { if (c.type === 'archer' || c.type === 'ninja') crit = 0.15; if (c.type === 'astro' || c.type === 'dragon') dmg *= 1.2; if (c.type === 'rock') range *= 1.2; }
+  if (c.cheer) { speedMul *= 1 + c.cheer.buff; crit = Math.max(crit, c.cheer.crit); dmgMul = c.cheer.dmg; }
   if (B.buffT > 0) speedMul *= 1.6;
   if (B.g.catSlowT > 0) speedMul *= B.g.catSlowF;
   if (c.slowT > 0) speedMul *= c.slowF;
@@ -204,17 +245,18 @@ function catStats(c) {
 }
 function guardStats(c) {
   const D = CATS.guard, r = c.rank;
-  let hp = D.kittenHp[r] * unitMul(), dmg = D.dmg * RANK_DMG[r] * (1 + 0.15 * B.lv), n = D.kittens[r], dr = r >= 2 ? 0.6 : 1, dodge = 0, rate = D.rate;
+  let hp = D.kittenHp[r] * unitMul() * (1 + 0.08 * upLv('guard', 'spd')), dmg = D.dmg * RANK_DMG[r] * (1 + 0.15 * B.lv) * (1 + UP.per.pow * upLv('guard', 'pow')), n = D.kittens[r], dr = r >= 2 ? 0.6 : 1, dodge = 0, rate = D.rate;
   if (c.mastery === 'knight') { hp *= 2.2; n = 3; dr = 0.5; }
   if (c.mastery === 'ninja') { dmg *= 1.8; dodge = 0.4; }
   if (c.cheer) { rate /= 1 + c.cheer.buff; dmg *= c.cheer.dmg; }
+  if (hasSp('guard')) n++;
   return { hp, dmg, n, dr, dodge, rate };
 }
 function syncKittens(c, refresh) {
   const st = guardStats(c);
   const mine = B.kittens.filter(k => k.owner === c);
   const R = rallyOf(c), P = B.paths[R.pi];
-  const offs = [[-10, -16], [16, 10], [-18, 16]];
+  const offs = [[-10, -16], [16, 10], [-18, 16], [22, -14]];
   for (let i = 0; i < st.n; i++) {
     const p = pathPos(P, R.d + (i - (st.n - 1) / 2) * 30);
     const hx = p.x + offs[i][0] * 0.3, hy = p.y + offs[i][1] * 0.4;
@@ -358,6 +400,15 @@ function goUnder(f, len) {
   UI.onEvent('burrow', { f });
 }
 
+/* diamonds: a small chance from every foe, a sure handful from golden mice and bosses. They are banked at once. */
+function dropGems(f, h) {
+  if (B.tut || f.noGem) return;
+  let n = f.boss ? GEM.boss : f.mid ? GEM.mid : f.type === 'gold' ? GEM.gold : (Math.random() < GEM.drop * Math.min(2.5, Math.max(0.6, f.def.w || 1)) ? 1 : 0);
+  if (!n) return;
+  B.gems += n;
+  if (SIM.on) return;
+  addGems(n); UI.gemFly(f.x, f.y - h, n);
+}
 function killFoe(f, o = {}) {
   if (f.dead) return;
   f.dead = true; f.dying = 0.001;
@@ -376,6 +427,7 @@ function killFoe(f, o = {}) {
   if (goo) { burst(f.x, f.y - h * 0.3, 12, { colors: goo, min: 60, max: 200, grav: 500 }); Audio2.sfx('squish'); }
   else Audio2.sfx('poof');
   addCoins(coins, f.x, f.y - h);
+  dropGems(f, h);
   if (f.type === 'gold') { Audio2.sfx('bigcoin'); floatText(f.x, f.y - h - 20, 'JACKPOT!', { size: 28, color: '#fde047', life: 1.2 }); }
   if (f.def.split) {
     const [t, n] = f.def.split;
@@ -572,7 +624,7 @@ function castMeteor(x, y, mega) {
   const n = mega ? 3 : 1;
   for (let i = 0; i < n; i++) {
     const tx = x + (n > 1 ? Math.cos(i * 2.1) * 60 : 0), ty = y + (n > 1 ? Math.sin(i * 2.1) * 40 : 0);
-    B.shots.push({ k: 'meteor', sx: tx + 300, sy: ty - 620, tx, ty, t: -i * 0.18, dur: 0.75, mega, r: mega ? 100 : 85, dmg: (mega ? 190 : 150) * powMul() });
+    B.shots.push({ k: 'meteor', sx: tx + 300, sy: ty - 620, tx, ty, t: -i * 0.18, dur: 0.75, mega, r: mega ? 100 : 85, dmg: (mega ? 125 : 100) * powMul() });
   }
   Audio2.sfx('whoosh');
 }
@@ -582,6 +634,34 @@ function castNap(mega) {
   B.flash = 0.25; B.napFx = 1.5;
   Audio2.sfx('nap');
   floatText(640, 300, mega ? 'MEGA NAP!' : 'Nap Time!', { size: 40, color: '#c7d2fe', stroke: '#312e81', life: 1.4, vy: -30, grav: 0 });
+}
+/* power skills: paid with diamonds, no question asked, and very strong */
+function castGem(id) {
+  const D = GEM_SKILLS[id];
+  B.gemCd[id] = D.cd; B.gemUsed += D.gems;
+  const big = (txt, col) => floatText(640, 300, txt, { size: 44, color: col, life: 1.6, vy: -30, grav: 0 });
+  if (id === 'wind') {
+    big('Strong Wind!', '#bae6fd'); Audio2.sfx('gust'); setTimeout(() => Audio2.sfx('whoosh'), 180); B.shake = Math.max(B.shake, 9); B.windFx = 1.3;
+    const by = {};
+    for (const f of B.foes) { if (f.dead || f.under === 1 || f.tunnel) continue; (by[f.pi] = by[f.pi] || []).push(f); }
+    for (const L of Object.values(by)) {
+      L.sort((a, b) => a.d - b.d);
+      let n = 0;
+      for (const f of L) {
+        unblock(f); f.stunT = Math.max(f.stunT, f.big ? 1 : 1.8);
+        const to = f.big ? f.d * 0.5 : Math.min(f.d, 30 + Math.min(n++ * 14, 380));
+        if (to < f.d) f.blown = { from: f.d, to, t: 0 };
+      }
+    }
+  } else if (id === 'freeze') {
+    big('Big Freeze!', '#a5f3fc'); Audio2.sfx('freeze'); setTimeout(() => Audio2.sfx('ice'), 150); B.flash = Math.max(B.flash, 0.35);
+    for (const f of B.foes) { if (f.dead) continue; unblock(f); f.freezeT = Math.max(f.freezeT, f.big ? 4 : 8); puff(f.x, f.y - 20, 5, 'rgba(186,230,253,0.9)', 12); }
+  } else {
+    B.hearts = Math.min(B.maxHearts, B.hearts + 5); big('+5 hearts!', '#fda4af'); Audio2.sfx('heal');
+    const e = B.paths[0].pts[B.paths[0].pts.length - 1];
+    burst(e[0] - 30, e[1] - 40, 18, { k: 'leaf', colors: ['#fb7185', '#fda4af', '#fff'], min: 80, max: 220, grav: 260, up: 160 });
+    UI.hud(true);
+  }
 }
 function castSkill(id, mega, x, y) {
   const big = (txt, col = '#fde047') => floatText(640, 300, (mega ? 'MEGA ' : '') + txt, { size: 40, color: col, life: 1.4, vy: -30, grav: 0 });
@@ -654,11 +734,13 @@ function update(dt) {
   if (B.buffT > 0) B.buffT -= dt;
   if (B.freezeT > 0) B.freezeT -= dt;
   if (B.napFx > 0) B.napFx -= dt;
+  if (B.windFx > 0) B.windFx -= dt;
   if (B.fishT > 0) B.fishT -= dt;
   for (const k of ['catSlowT', 'darkT', 'foeHasteT', 'foeInvT', 'foeRageT', 'tintT', 'alarm']) if (G[k] > 0) G[k] -= dt;
   const alive = B.foes.some(f => !f.dead);
   if (B.state === 'wave') {
     for (const s of Object.values(B.skills)) if (s.cd > 0) s.cd = Math.max(0, s.cd - dt);
+    for (const k in B.gemCd) if (B.gemCd[k] > 0) B.gemCd[k] = Math.max(0, B.gemCd[k] - dt);
     if (!B.tut || alive || B.spawning) B.clock += dt;
     if (B.haz) { B.haz.t -= dt; if (B.haz.t <= 0) { const id = B.haz.id; B.haz = null; UI.hazard(id); } }
     if (B.quizT > 0) { B.quizT -= dt; if (B.quizT <= 0) { B.quizT = -1; UI.quiz(); } }
@@ -784,7 +866,8 @@ function updateFoes(dt) {
     if (f.born > 0) sp *= 0.3;
     f.moving = sp > 0;
     const d0 = f.d;
-    f.d += sp * dt;
+    if (f.blown) { const b = f.blown; b.t = Math.min(1, b.t + dt / 0.9); f.d = lerp(b.from, b.to, 1 - (1 - b.t) ** 3); f.face = -1; if (b.t >= 1) f.blown = null; else if (Math.random() < dt * 14) fx({ k: 'dot', x: f.x + rnd(-14, 14), y: f.y - rnd(4, 40), vx: -220, vy: rnd(-20, 20), life: 0.35, size: 3, color: '#e0f2fe', grav: 0, drag: 0 }); }
+    else f.d += sp * dt;
     if (f.d >= P.len) { leak(f); continue; }
     placeFoe(f);
     if (f.blocked) f.face = f.blocked.x > f.x ? 1 : -1;
@@ -1020,7 +1103,7 @@ function updateCats(dt) {
     if (D.income && active) {
       c.incT -= dt;
       if (c.incT <= 0) {
-        c.incT = D.incomeT; let n = D.income[rk]; c.sq = 0.2;
+        c.incT = D.incomeT; let n = D.income[rk] * (hasSp('fortune') ? 1.4 : 1); c.sq = 0.2;
         if (c.mastery === 'jackpot' && Math.random() < 0.14) { n *= 5; floatText(c.x, c.y - 130, 'JACKPOT!', { size: 24, color: '#fde047', life: 1.1 }); burst(c.x, c.y - 60, 24, { k: 'star', colors: ['#fde047', '#fff'], min: 100, max: 300 }); Audio2.sfx('bigcoin'); }
         else Audio2.sfx('cash');
         addCoins(n, c.x, c.y - 90);
@@ -1103,7 +1186,7 @@ function updateCats(dt) {
       Audio2.sfx('thwip');
     } else if (c.type === 'frost') {
       const t = T.find(f => f.slowT <= 0.3 && !f.def.slowImmune) || T[0];
-      B.shots.push({ k: 'ice', x: sx, y: sy - 10, tgt: t, dmg: st.dmg, critChance: st.crit, sp: 520, type: 'magic', slow: D.slow[rk], freeze: rk >= 2 && c.n % 5 === 0, shatter: c.mastery === 'shatter', lx: t.x, ly: t.y, rk, src: c });
+      B.shots.push({ k: 'ice', x: sx, y: sy - 10, tgt: t, dmg: st.dmg, critChance: st.crit, sp: 520, type: 'magic', slow: D.slow[rk] * (hasSp('frost') ? 0.85 : 1), freeze: rk >= 2 && c.n % 5 === 0, shatter: c.mastery === 'shatter', lx: t.x, ly: t.y, rk, src: c });
       Audio2.sfx('ice');
     } else if (c.type === 'fortune') {
       const t = T[0];
@@ -1116,12 +1199,12 @@ function updateCats(dt) {
         const lead = t.moving ? t.speed * dur * t.slowF : 0;
         const p = pathPos(B.paths[t.pi], t.d + lead + (i && !T[i] ? 40 : 0));
         const tx = p.x - p.dy * t.off, ty = p.y + p.dx * t.off;
-        const r = cannon ? D.splash * (c.mastery === 'mortar' ? 1.4 : 1) + rk * 5 : D.splash * (c.mastery === 'giant' ? 1.6 : 1) + rk * 4;
+        const r = (cannon ? D.splash * (c.mastery === 'mortar' ? 1.4 : 1) + rk * 5 : D.splash * (c.mastery === 'giant' ? 1.6 : 1) + rk * 4) * (hasSp(c.type) ? 1.25 : 1);
         B.shots.push({ k: cannon ? 'ball' : 'pot', sx: c.x + 18 * c.face, sy: c.y - 50, tx, ty, t: -i * 0.16, dur, dmg: st.dmg, r, cat: c, rot: 0, rk, stun: cannon && rk >= 2 ? 0.5 : 0 });
       }
       if (cannon) { Audio2.sfx('cannon'); puff(c.x + 26 * c.face, c.y - 56, 4, 'rgba(120,113,108,0.7)', 10); } else Audio2.sfx('lob');
     } else if (c.type === 'wizard') {
-      const chains = c.mastery === 'spark' ? 6 : D.chains + (rk >= 1 ? 1 : 0);
+      const chains = (c.mastery === 'spark' ? 6 : D.chains + (rk >= 1 ? 1 : 0)) + (hasSp('wizard') ? 2 : 0);
       let from = { x: c.x + 22 * c.face, y: c.y - 82 }, cur = T[0], dmg = st.dmg; const hit = new Set();
       for (let i = 0; i < chains && cur; i++) {
         hit.add(cur);
@@ -1179,8 +1262,9 @@ function updateUnits(dt) {
         u.x = lerp(j.sx, j.tx, p); u.y = lerp(j.sy, j.ty, p); u.jz = Math.sin(p * Math.PI) * 90;
         if (p >= 1) {
           u.jump = null; u.jz = 0; B.shake = Math.max(B.shake, 4);
-          ring(u.x, u.y, 80, '#fdba74', 0.45, 7); puff(u.x, u.y, 10, 'rgba(214,190,150,0.9)', 14); Audio2.sfx('boom');
-          for (const f of targetsIn(u.x, u.y, 80, false)) { hurt(f, HERO.pounceDmg * unitMul(), 'phys', { unit: true, aoe: true }); stunFoe(f, 0.6); }
+          ring(u.x, u.y, HERO.pounceR, HERO.col, 0.45, 7); puff(u.x, u.y, 10, 'rgba(214,190,150,0.9)', 14); Audio2.sfx('boom');
+          if (HERO.stun > 1) { B.bolts.push({ pts: jagged(u.x + 20, u.y - 420, u.x, u.y - 6, 10, 22), t: 0, life: 0.35, w: 1.8 }); B.flash = Math.max(B.flash, 0.15); }
+          for (const f of targetsIn(u.x, u.y, HERO.pounceR, false)) { hurt(f, HERO.pounceDmg * unitMul(), 'phys', { unit: true, aoe: true }); stunFoe(f, HERO.stun); }
           u.hx = u.x; u.hy = u.y;
         }
         continue;
