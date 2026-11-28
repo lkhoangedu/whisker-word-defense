@@ -2,6 +2,7 @@
 'use strict';
 
 const WORLD_W = 1280, WORLD_H = 720;
+const ASSET_V = '20261128c';   // bump with every release: browsers then fetch new pictures and code together (index.html script tags carry the same tag)
 const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
 /* ---------- Cats ----------
@@ -61,7 +62,7 @@ const CATS = {
   },
   rock: {
     name: 'Rockstar Cat', cost: 130, color: '#a855f7', role: 'Sound wave', roleIcon: '🎸', air: true, dmgType: 'magic',
-    line: 'Loud chords hit every foe around.', dmg: 15, rate: 1.6, range: 130,
+    line: 'Loud chords hit every foe around.', dmg: 15, rate: 1.6, range: 150,
     skill3: { name: 'Power Chord', line: 'Every 4th chord stuns foes.' },
     masteries: [{ id: 'metal', name: 'Heavy Metal', icon: '🤘', line: 'Much louder. Pushes foes back.' }, { id: 'lullaby', name: 'Lullaby', icon: '🎵', line: 'Chords slow foes a lot.' }]
   },

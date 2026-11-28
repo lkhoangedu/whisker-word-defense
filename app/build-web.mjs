@@ -10,7 +10,7 @@ cpSync(here + 'native/native.js', www + 'js/native.js');
 let html = readFileSync(root + 'index.html', 'utf8');
 const fontsOut = html.replace(/<link rel="preconnect"[^>]*>\s*/g, '').replace(/<link href="https:\/\/fonts\.googleapis\.com[^>]*>/, '<link href="fonts/fonts.css" rel="stylesheet">');
 if (fontsOut === html || /fonts\.googleapis/.test(fontsOut)) throw new Error('Google Fonts link not found in index.html: update build-web.mjs');
-html = fontsOut.replace('<script src="js/data.js"></script>', '<script src="js/app-config.js"></script>\n<script src="js/native.js"></script>\n<script src="js/data.js"></script>');
+html = fontsOut.replace(/<script src="js\/data\.js(\?v=[^"]*)?"><\/script>/, m => '<script src="js/app-config.js"></script>\n<script src="js/native.js"></script>\n' + m);
 if (!html.includes('js/native.js')) throw new Error('script list changed in index.html: update build-web.mjs');
 writeFileSync(www + 'index.html', html);
 const ads = /ads: '(\w+)'/.exec(readFileSync(here + 'native/app-config.js', 'utf8'))[1];
