@@ -1,0 +1,997 @@
+/* Whisker Word Defense v3 — UI: screens, HUD, mentor, ring menu, tutorial, word cards, input, main loop */
+'use strict';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+let screen = 'loading';
+let pendingCoins = 0;
+const overlays = new Set();
+const fmtTime = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const seenN = k => SAVE.seen[k] || 0;
+const bumpSeen = k => { SAVE.seen[k] = seenN(k) + 1; persist(); };
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const SKILL_LBL = { meteor: 'Meteor', nap: 'Nap', catnip: 'Catnip', yarn: 'Yarn', rush: 'Rush', tornado: 'Wind', fish: 'Fish', thunder: 'Thunder' };
+const POSE = { point: 'mochi_point', cheer: 'mochi_cheer', worry: 'mochi_worry', tea: 'mochi' };
+const goalsNow = () => [B.stats.leaked === 0, B.stats.wrong === 0, B.tut || B.clock <= B.S.par];
+
+const UI = {
+  preview: null, drag: null, highlightPad: null, ring: null, aim: null, queue: [], twins: null, mAt: null, hintFx: null,
+
+  /* ---------- HUD ---------- */
+  hud(bump) {
+    if (!B) return;
+    const R = B.rounds.length;
+    $('vHeart').textContent = B.hearts;
+    $('vCoin').textContent = Math.max(0, B.coins - pendingCoins);
+    $('vWave').textContent = B.w < 0 ? B.S.name : (B.w === R - 1 ? 'Boss Round' : 'Round ' + (B.w + 1) + ' / ' + R);
+    $('bSpeed').textContent = B.speed === 1 ? '1×' : '2×';
+    if (bump) { const c = $('cCoin'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); }
+  },
+  heartHit() { const c = $('cHeart'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); },
+  coinFly(wx, wy, n) {
+    if (SIM.on) return;
+    const [sx, sy] = toScreen(wx, wy);
+    const tgt = $('cCoin').getBoundingClientRect();
+    if (document.querySelectorAll('.cfly').length > 18) { UI.hud(true); Audio2.sfx('coin'); return; }
+    pendingCoins += n;
+    const im = el('img', 'cfly'); im.src = 'img/coin.webp';
+    Object.assign(im.style, { position: 'fixed', left: '0', top: '0', width: '28px', height: '28px', zIndex: 15, pointerEvents: 'none' });
+    document.body.appendChild(im);
+    const tx = tgt.left + 18, ty = tgt.top + 8, mx = (sx + tx) / 2 + rnd(-60, 60), my = Math.min(sy, ty) - 80;
+    const a = im.animate([
+      { transform: `translate(${sx - 14}px,${sy - 14}px) scale(.6)` },
+      { transform: `translate(${sx - 14}px,${sy - 44}px) scale(1.1)`, offset: 0.2 },
+      { transform: `translate(${mx - 14}px,${my - 14}px) scale(1)`, offset: 0.55 },
+      { transform: `translate(${tx - 14}px,${ty - 14}px) scale(.7)` }
+    ], { duration: 750, easing: 'ease-in' });
+    const done = () => { im.remove(); pendingCoins = Math.max(0, pendingCoins - n); UI.hud(true); Audio2.sfx('coin'); };
+    a.onfinish = done; a.oncancel = done;
+  },
+  bossBar() {
+    const f = B && B.boss;
+    $('bossBar').hidden = !f || f.dead;
+    $('vWave').hidden = !!f && !f.dead; // the boss bar takes the round pill's spot, so it covers less road
+    if (f && !f.dead) { $('bossImg').src = 'img/' + f.def.img + '.webp'; $('bossName').textContent = f.def.name; }
+  },
+  banner(title, sub, boss) {
+    if (SIM.on) return;
+    const b = $('banner'); b.hidden = true; void b.offsetWidth;
+    $('bnTitle').textContent = title; $('bnSub').textContent = sub || '';
+    b.classList.toggle('boss', !!boss); b.hidden = false;
+    clearTimeout(b._t); b._t = setTimeout(() => b.hidden = true, 2400);
+  },
+  toast(title, line, img = 'star') {
+    if (SIM.on) return;
+    const t = $('toast'); t.hidden = true; void t.offsetWidth;
+    $('tImg').src = 'img/' + img + '.webp'; $('tTitle').textContent = title; $('tLine').textContent = line || '';
+    t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 2400);
+  },
+  quip(c) { if (!c || B.state !== 'wave') return; floatText(c.x, c.y - 110, pick(QUIPS), { size: 17, color: '#fff', stroke: '#7c2d12', life: 1.3, vy: -25, grav: 0 }); if (Math.random() < 0.5) Audio2.sfx('meow'); },
+
+  /* ---------- mentor & hand ----------
+     at: a function returning the screen point she is talking about ([x, y] or [x, y, 'L'|'R']). She stands beside it. */
+  say(text, dur, at, pose) {
+    if (SIM.on) return;
+    const m = $('mentor');
+    UI.mAt = at || null;
+    $('mImg').src = 'img/' + (POSE[pose] || (at ? POSE.point : POSE.tea)) + '.webp';
+    $('mText').textContent = text; m.hidden = true; void m.offsetWidth; m.hidden = false;
+    placeMentor();
+    clearTimeout(m._t); if (dur) m._t = setTimeout(() => { m.hidden = true; }, dur * 1000);
+  },
+  hush() { $('mentor').hidden = true; clearTimeout($('mentor')._t); },
+  point(fn) { UI.handFn = fn; UI.handDrag = null; $('hand').hidden = !fn; },
+  pointDrag(fromFn, toFn) { UI.handFn = null; UI.handDrag = { fromFn, toFn, t: 0 }; $('hand').hidden = false; },
+  unpoint() { UI.handFn = null; UI.handDrag = null; $('hand').hidden = true; },
+  /* a short lesson shown only the first `max` times */
+  hint(key, text, o = {}) {
+    if (SIM.on || TUT.active || seenN('hint:' + key) >= (o.max || 1)) return false;
+    bumpSeen('hint:' + key);
+    const dur = o.dur || 4;
+    UI.say(text, dur, o.at, o.pose);
+    if (o.hand && o.at) UI.point(o.at);
+    UI.hintFx = { until: performance.now() + dur * 1000, hand: !!o.hand, pad: o.pad, twins: o.twins };
+    if (o.pad != null) UI.highlightPad = o.pad;
+    if (o.twins) UI.twins = o.twins;
+    return true;
+  },
+
+  /* ---------- events from battle ---------- */
+  onEvent(name, data) {
+    tutEvent(name, data);
+    if (name === 'build' || name === 'merge' || name === 'train' || name === 'sell' || name === 'move') clearHint();
+    if (TUT.active || SIM.on) return;
+    const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
+    switch (name) {
+      case 'gold': UI.say(MOCHI.gold, 2.5, null, 'cheer'); break;
+      case 'gift': setTimeout(() => { const gf = B && B.gifts[B.gifts.length - 1]; if (gf) UI.hint('gift', MOCHI.gift, { at: () => toScreen(gf.x, gf.y - 40), dur: 3.5, hand: true }); }, 900); break;
+      case 'build': if (data.type === 'bell') UI.hint('bell', MOCHI.bell, { at: () => toScreen(data.cat.x, data.cat.y - 40), dur: 4.5, max: 2 }); break;
+      case 'canCall': if (!B.tut && B.w >= 1) UI.hint('early', MOCHI.early, { at: flagScr, dur: 4.5, max: 2 }); break;
+      case 'waveStart':
+        clearHint();
+        if (data.sc) {            // she always warns about a shortcut round
+          const T = B.sc[0], first = !seenN('hint:shortcut'); bumpSeen('hint:shortcut');
+          UI.say(first ? MOCHI.shortcut : MOCHI.shortcut2, first ? 6.5 : 4.5, () => toScreen(T.a.x, T.a.y - 6), 'worry');
+        } else if (data.mid) UI.hint('mid', MOCHI.mid, { pose: 'worry', max: 2 });
+        else if (B.hero && data.w === 0) setTimeout(() => B && B.hero && UI.hint('hero', MOCHI.hero, { at: () => toScreen(B.hero.x, B.hero.y - 60), dur: 4.5, hand: true }), 1500);
+        break;
+      case 'burrow': UI.hint('shrew', MOCHI.shrew, { at: () => data.f.dead ? null : toScreen(data.f.x, data.f.y - 16), pose: 'worry', max: 2 }); break;
+      case 'punish': UI.hint('wrong', MOCHI.wrong, { pose: 'worry', dur: 3.5, max: 2 }); break;
+      case 'merge': if (data.cat.rank === 2 && B.cats.some(c => c !== data.cat && c.type === data.cat.type && c.rank === 2)) UI.hint('merge4', MOCHI.merge4, { at: () => toScreen(data.cat.x, data.cat.y - 40) }); break;
+    }
+  },
+  newFoe(type) {
+    if (SIM.on) return;
+    const D = FOES[type], chips = [];
+    const flags = [['fly', '✈️ Flies'], ['armor', '🛡️ Hard shell'], ['heal', '💚 Heals friends'], ['split', '✂️ Splits'], ['burrow', '🕳️ Digs under'], ['hits', '🫧 Blocks hits'], ['aura', '🥁 Speeds up friends'],
+      ['balloon', '🎈 Floats'], ['phase', '🌫️ Turns to gas'], ['dodge', '💨 Hard to hit'], ['bomb', '☣️ Acid pop'], ['rage', '😡 Gets faster'], ['curl', '🪨 Rolls up'], ['leap', '🐸 Hops over guards'],
+      ['evade', '💨 Dodges once'], ['net', '😵 Bites back'], ['blink', '✨ Blinks forward'], ['mres', '🔮 Resists magic'], ['dash', '⚡ Dashes'], ['slowImmune', '🧈 Can’t be slowed']];
+    for (const [k, t] of flags) if (D[k] && chips.length < 2) chips.push(t);
+    if (D.tip) chips.push(D.tip);
+    showCard({ img: D.img, tag: 'NEW FOE!', tagCls: 'foe', title: D.name, line: D.line, chips, buttons: [{ label: 'Got it!', cls: 'green' }] });
+  },
+  bossIntro(f) {
+    UI.bossBar();
+    if (SIM.on) return;
+    if (SAVE.seen['boss:' + f.type]) { UI.banner(f.def.name, f.def.line, true); return; }
+    SAVE.seen['boss:' + f.type] = 1; persist();
+    showCard({ img: f.def.img, tag: f.boss ? 'BOSS!' : 'MID-BOSS!', tagCls: 'boss', title: f.def.name, line: f.def.line, buttons: [{ label: 'Bring it on!', cls: '' }] });
+  },
+  bossShield(f) {
+    const ask = () => askWord({ title: 'Break the shield!', icon: 'bolt', good: 'Shield shattered!' }, right => {
+      if (!B || f.dead) return;
+      if (right) breakShield(f, true); else { f.shieldBreakAt = B.t + 6; punish(); }
+    });
+    if (SIM.on) ask(); else setTimeout(ask, 500);
+  },
+  mastery(c) {
+    const D = CATS[c.type];
+    c.masteryAsked = B.w;
+    askWord({ title: 'Mastery Challenge!', icon: 'star', good: 'Mastery unlocked!' }, right => {
+      if (!B || !B.cats.includes(c) || c.rank < 3) return;
+      if (!right) { punish(); return; }
+      const choose = m => { c.mastery = m.id; c.flash = 1; B.linkT = 0; if (c.type === 'guard') syncKittens(c, true); burst(c.x, c.y - 50, 30, { k: 'star', colors: ['#fde047', '#fff'], min: 100, max: 300 }); Audio2.sfx('merge'); floatText(c.x, c.y - 120, m.name + '!', { size: 26, color: '#fde047', life: 1.3 }); };
+      if (SIM.on) { choose(D.masteries[0]); return; }
+      showCard({ img: catImg(c.type, 3), tag: 'MASTERY', tagCls: 'win', title: 'Choose a form', line: D.name + ' ★★★★',
+        choices: D.masteries.map(m => ({ icon: m.icon, label: m.name, line: m.line, fn: () => choose(m) })) });
+    });
+  },
+  /* island hazard: answer right to stop it */
+  hazard(id) {
+    const H = HAZARDS[id];
+    B.g.alarm = 2.5; Audio2.sfx('siren');
+    askWord({ title: H.icon + ' ' + H.name + '! ' + H.ask, icon: 'i_warn', warn: true, sub: SIM.on || seenN('hint:hazard') >= 3 ? '' : MOCHI.hazard, good: 'Danger stopped! +15 coins' }, right => {
+      if (!B) return;
+      if (right) { addCoins(15, 640, 300); UI.toast('Phew! Danger stopped', H.name + ' · +15 coins', 'star'); Audio2.sfx('ding'); }
+      else { applyHazard(id); UI.toast(H.icon + ' ' + H.name + '!', H.bad, 'i_warn'); }
+    });
+    if (!SIM.on) bumpSeen('hint:hazard');
+  },
+  quiz() {
+    askWord({ title: 'Pop quiz!', icon: 'star', sub: 'Right: +25 coins', good: '+25 coins!' }, right => {
+      if (!B) return;
+      if (right) { addCoins(25, 640, 300); UI.toast('Clever cat!', '+25 coins', 'coin'); } else punish();
+    });
+  },
+  victory() {
+    if (SIM.on) return;
+    if (wordOpen) { UI.queue = []; setTimeout(() => B && B.state === 'won' && UI.victory(), 500); return; }
+    const I = B.isl, s = B.lv, ii = B.ii, S = B.S, G = goalsNow();
+    const mask = (G[0] ? 1 : 0) | (G[1] ? 2 : 0) | (G[2] ? 4 : 0);
+    const before = unlockSnapshot();
+    const arr = SAVE.st[I.id] || (SAVE.st[I.id] = [0, 0, 0, 0, 0, 0]);
+    arr[s] = (arr[s] || 0) | mask; SAVE.clear[I.id] = Math.max(cleared(I.id), s + 1); persist();
+    const fresh = unlockSnapshot().filter(k => !before.includes(k));
+    Audio2.stinger('win');
+    G.forEach((ok, i) => ok && setTimeout(() => Audio2.sfx('star'), 500 + i * 300));
+    const go = fn => () => showUnlocks(fresh.slice(), fn);
+    const btns = [{ label: 'Islands', cls: 'plain', fn: go(() => showSea()) }];
+    if (s < 5) btns.push({ label: 'Next ▶', cls: 'green', fn: go(() => startStage(ii, s + 1)) });
+    if (!B.tut && s < 5) btns.push({ label: '▶ Ad: +100 coins next game', cls: 'ad', keep: true, fn: btn => showAd('+100 coins at the start of the next game', () => { SAVE.bonus = 100; persist(); btn.remove(); UI.toast('Bonus saved!', '+100 coins next game', 'coin'); }) });
+    const chips = [[G[0], '❤️ No hearts lost'], [G[1], '📚 All answers right'], [G[2], '⏱️ Won in ' + fmtTime(S.par)]].map(([ok, t]) => ({ cls: ok ? 'ok' : 'no', t: t + (ok ? ' ✓' : ' ✗') }));
+    showCard({ starMask: mask, tag: 'VICTORY!', tagCls: 'win', title: S.name, line: `English ${S.cefr}: ${B.stats.right} of ${B.stats.asked} right`, chips, buttons: btns, noResume: true });
+  },
+  defeat() {
+    if (SIM.on) return;
+    if (wordOpen) { UI.queue = []; setTimeout(() => B && B.state === 'lost' && UI.defeat(), 500); return; }
+    Audio2.stinger('lose');
+    const ii = B.ii, s = B.lv;
+    const btns = [{ label: 'Retry', cls: 'green', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }];
+    if (!B.tut && !B.continueUsed) btns.unshift({ label: '▶ Ad: continue +5 ❤', cls: 'ad', fn: () => showAd('Continue with 5 hearts', () => {
+      B.continueUsed = true; B.hearts = 5; B.state = B.w >= 0 ? 'wave' : 'build'; B.paused = false;
+      for (const f of B.foes) if (!f.dead && !f.big && dist(f.x, f.y, ...pathEnd(f)) < 260) { f.dead = true; puff(f.x, f.y, 6); }
+      UI.hud(); Audio2.play(B.boss && B.boss.boss ? 'boss' : B.S.music);
+    }) });
+    showCard({ img: 'mochi_worry', tag: 'OH NO!', tagCls: 'boss', title: 'The mice got the cakes!', line: pick(['Try more cats on the corners.', 'Merge twins for stronger cats.', 'Right answers give MEGA skills.']), buttons: btns, noResume: true });
+  }
+};
+function pathEnd(f) { const P = B.paths[f.pi]; const p = P.pts[P.pts.length - 1]; return [p[0], p[1]]; }
+function rectCenter(e) { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+function clearHint() {
+  if (!UI.hintFx) return;
+  const h = UI.hintFx; UI.hintFx = null;
+  if (TUT.active) return;
+  if (h.hand) UI.unpoint();
+  if (h.pad != null && UI.highlightPad === h.pad) UI.highlightPad = null;
+  if (h.twins) { UI.twins = null; UI.unpoint(); }
+}
+
+/* the mentor stands beside the thing she is pointing at, never on top of it */
+function placeMentor() {
+  const m = $('mentor'); if (m.hidden) return;
+  const pad = 6, vw = view.w, vh = view.h;
+  let p = null;
+  if (UI.mAt) { try { p = UI.mAt(); } catch (e) { p = null; } }
+  if (!p) {
+    if (m.className !== 'free') m.className = 'free';
+    m.style.transform = `translate(${pad}px,${Math.round(vh - m.offsetHeight - pad)}px)`;
+    return;
+  }
+  if (m.className === 'free') m.className = 'L';
+  const im = $('mImg'), bub = $('mText'), iw = im.offsetWidth || 110, ih = im.offsetHeight || 140, bw = bub.offsetWidth, bh = bub.offsetHeight, gap = 20 * view.ui;
+  const roomL = p[0] - gap - iw - pad, roomR = vw - (p[0] + gap + iw) - pad;
+  let side = p[2] || 'L';
+  if ((side === 'L' ? roomL : roomR) < 0) side = (side === 'L' ? roomR : roomL) >= 0 ? (side === 'L' ? 'R' : 'L') : (roomL > roomR ? 'L' : 'R');
+  if (m.className !== side) m.className = side;
+  const x = clamp(side === 'L' ? p[0] - gap - iw : p[0] + gap, pad, vw - iw - pad);
+  const y = clamp(p[1] - ih * 0.36, Math.min(pad + bh + 14 * view.ui, vh - ih - pad), vh - ih - pad);
+  // the speech bubble leans away from the target and stays on screen
+  const bx = clamp(side === 'L' ? iw - bw : 0, pad - x, Math.max(pad - x, vw - pad - bw - x));
+  bub.style.setProperty('--bx', Math.round(bx) + 'px'); bub.style.setProperty('--tail', Math.round(clamp(iw / 2 - bx, 20, bw - 20)) + 'px');
+  m.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+}
+
+/* ---------- generic card ---------- */
+const cardQ = [];
+function showCard(o) {
+  if (SIM.on) return;
+  if (overlays.has('card')) { cardQ.push(o); return; }
+  const ov = $('card');
+  $('cPic').innerHTML = ''; $('cPic').classList.toggle('st', o.starMask != null);
+  if (o.starMask != null) { const r = el('div', 'starrow'); for (let i = 0; i < 3; i++) { const s = el('i', (o.starMask >> i) & 1 ? '' : 'off', '⭐'); s.style.animationDelay = (0.4 + i * 0.3) + 's'; r.appendChild(s); } $('cPic').appendChild(r); }
+  else if (o.img) { const im = el('img', o.imgCls || ''); im.src = 'img/' + o.img + '.webp'; $('cPic').appendChild(im); }
+  else if (o.emoji) $('cPic').appendChild(el('div', 'em', o.emoji));
+  $('cTag').textContent = o.tag || ''; $('cTag').className = 'ctag ' + (o.tagCls || ''); $('cTag').hidden = !o.tag;
+  $('cTitle').textContent = o.title || ''; $('cLine').textContent = o.line || ''; $('cLine').hidden = !o.line;
+  $('cChips').innerHTML = (o.chips || []).map(c => typeof c === 'string' ? `<span>${c}</span>` : `<span class="${c.cls}">${c.t}</span>`).join('');
+  const ex = $('cExtra'); ex.innerHTML = '';
+  if (o.choices) {
+    const row = el('div', 'choices');
+    o.choices.forEach(ch => { const b = el('button', 'choice', `<i>${ch.icon}</i><b>${ch.label}</b><span>${ch.line}</span>`); b.onclick = () => { closeCard(); ch.fn(); }; row.appendChild(b); });
+    ex.appendChild(row);
+  }
+  if (o.toggles) ex.appendChild(o.toggles);
+  const bt = $('cBtns'); bt.innerHTML = '';
+  (o.buttons || []).forEach(b => {
+    const e = el('button', 'big sm ' + (b.cls || ''), b.label);
+    e.onclick = () => { Audio2.sfx('tap'); if (!b.keep) closeCard(o.noResume); if (b.fn) b.fn(e); };
+    bt.appendChild(e);
+  });
+  ov.hidden = false; overlays.add('card');
+  if (B && screen === 'battle') B.paused = true;
+  Audio2.sfx('pop');
+}
+function closeCard(noResume) {
+  $('card').hidden = true; overlays.delete('card');
+  if (cardQ.length) { const nx = cardQ.shift(); setTimeout(() => showCard(nx), 160); return; }
+  if (B && screen === 'battle' && !noResume && !overlays.size) B.paused = false;
+}
+/* what a win just opened: cats, skills, the hero, the next island */
+function unlockSnapshot() {
+  const out = [];
+  UNLOCKS.forEach(u => { if (unlockOpen(u)) out.push(u.k + ':' + u.id); });
+  ISLANDS.forEach((I, i) => { if (islandOpen(i)) out.push('isl:' + I.id); });
+  return out;
+}
+function showUnlocks(list, then) {
+  if (!list.length) { then(); return; }
+  const [k, id] = list.shift().split(':'), next = () => showUnlocks(list, then);
+  Audio2.sfx('unlock');
+  if (k === 'cat') { const D = CATS[id]; showCard({ img: catImg(id, 0), tag: 'NEW CAT!', tagCls: 'cat', title: D.name, line: D.line, chips: [D.roleIcon + ' ' + D.role, '🐾 Add it in Team'], buttons: [{ label: 'Yay!', cls: 'green', fn: next }], noResume: true }); }
+  else if (k === 'skill') { const D = SKILLS[id]; showCard({ img: D.img, tag: 'NEW SKILL!', tagCls: 'cat', title: D.name, line: D.line, chips: ['📚 Right answer: ' + D.mega], buttons: [{ label: 'Yay!', cls: 'green', fn: next }], noResume: true }); }
+  else if (k === 'hero') showCard({ img: 'hero', tag: 'HERO JOINS!', tagCls: 'cat', title: HERO.name, line: HERO.line, chips: ['🐾 Pounce attack', '🚧 Blocks foes', '💤 Comes back'], buttons: [{ label: 'Aye aye!', cls: 'green', fn: next }], noResume: true });
+  else { const I = ISLANDS.find(i => i.id === id); showCard({ img: I.icon, tag: 'NEW ISLAND!', tagCls: 'win', title: I.name, line: 'Topic: ' + I.topic, chips: ['📚 A1 to C2', '👑 New foes and a boss'], buttons: [{ label: 'Set sail!', cls: 'green', fn: next }], noResume: true }); }
+}
+
+/* ---------- word card (English inside the action) ---------- */
+const usedQ = {};
+function pickQuestion() {
+  const id = B ? B.isl.id : 'home', lv = B ? B.lv : 0;
+  let ci = lv; if (lv > 0 && Math.random() < 0.3) ci = lv - 1;   // mostly this stage's level, sometimes the one below
+  const cefr = CEFR[ci], bank = BANK[id][cefr], key = id + cefr;
+  const used = usedQ[key] || (usedQ[key] = []);
+  if (used.length >= bank.length) used.length = 0;
+  let i; do { i = (Math.random() * bank.length) | 0; } while (used.includes(i));
+  used.push(i);
+  return { ...bank[i], cefr };
+}
+let wordOpen = false;
+function askWord(ctx, cb) {
+  if (SIM.on) { const right = Math.random() < SIM.acc; B.stats.asked++; if (right) B.stats.right++; else B.stats.wrong++; cb(right); return; }
+  if (wordOpen) { UI.queue.push([ctx, cb]); return; }
+  wordOpen = true;
+  const q = pickQuestion(), forB = B;
+  $('wCard').classList.toggle('warn', !!ctx.warn);
+  $('wIcon').src = 'img/' + (ctx.icon || 'star') + '.webp';
+  $('wTitle').textContent = ctx.title;
+  $('wSub').textContent = ctx.sub || '';
+  $('wCefr').textContent = q.cefr;
+  $('wPic').textContent = q.pic || ''; $('wPic').hidden = !q.pic;
+  const parts = q.q.split('___');
+  $('wQ').innerHTML = parts.length > 1 ? esc(parts[0]) + '<span class="gap" id="wGap">?</span>' + esc(parts[1]) : esc(q.q) + ' <span class="gap" id="wGap">?</span>';
+  $('wQ').classList.toggle('long', q.q.length > 52);
+  $('wFeed').textContent = ''; $('wFeed').className = 'wfeed';
+  const opts = shuffle([q.a, ...q.o]);
+  const box = $('wOpts'); box.innerHTML = '';
+  box.classList.toggle('col', opts.some(o => o.length > 13));
+  let answered = false;
+  const full = q.say || q.q.replace('___', q.a);
+  $('wSay').onclick = () => speak(answered ? full : q.q.replace('___', '…'));
+  opts.forEach(o => {
+    const b = el('button', 'wopt', esc(o));
+    b.onclick = () => {
+      if (answered) return; answered = true;
+      const right = o === q.a;
+      if (B && B === forB) { B.stats.asked++; if (right) B.stats.right++; else B.stats.wrong++; }
+      SAVE.words.asked++; if (right) SAVE.words.right++; persist();
+      [...box.children].forEach(x => { if (x.textContent === q.a) x.classList.add('ok'); });
+      if (!right) b.classList.add('bad');
+      $('wGap').textContent = q.a; $('wGap').classList.add('ok');
+      $('wFeed').textContent = right ? pick(['Purr-fect!', 'Meow-velous!', 'Brilliant!', 'Super!']) + ' ' + (ctx.good || '') : 'Answer: ' + q.a;
+      $('wFeed').className = 'wfeed ' + (right ? 'ok' : 'bad');
+      Audio2.sfx(right ? 'right' : 'wrong');
+      speak(full);
+      setTimeout(() => {
+        $('word').hidden = true; overlays.delete('word'); wordOpen = false;
+        if (B !== forB) { UI.queue = []; return; }
+        if (B) B.slow = 1;
+        cb(right);
+        const nx = UI.queue.shift(); if (nx) setTimeout(() => askWord(nx[0], nx[1]), 300);
+      }, right ? 1100 : 2000);
+    };
+    box.appendChild(b);
+  });
+  $('word').hidden = false; overlays.add('word');
+  if (B) B.slow = 0.06;
+  Audio2.sfx('pop');
+}
+let voiceEn = null;
+function speak(text) {
+  if (!SAVE.voice || !SAVE.sfx || !('speechSynthesis' in window)) return;
+  try {
+    const s = window.speechSynthesis; s.cancel();
+    if (!voiceEn) { const vs = s.getVoices(); voiceEn = vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; }
+    const u = new SpeechSynthesisUtterance(text.replace(/→/g, ', ').replace(/___/g, ' blank ')); u.lang = 'en-GB'; u.rate = 0.92; if (voiceEn) u.voice = voiceEn; s.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- ads (demo) ---------- */
+function showAd(reward, cb) {
+  $('adR').textContent = 'Reward: ' + reward; $('ad').hidden = false; overlays.add('ad');
+  let n = 3; $('adN').textContent = n;
+  const t = setInterval(() => { n--; $('adN').textContent = n; if (n <= 0) { clearInterval(t); $('ad').hidden = true; overlays.delete('ad'); Audio2.sfx('bigcoin'); cb(); } }, 1000);
+}
+
+/* ---------- ring menu & info ---------- */
+function closeRing() {
+  $('ring').hidden = true; $('ring').innerHTML = ''; $('info').hidden = true;
+  UI.ring = null; UI.preview = null;
+}
+function ringPos(pad, n, i) {
+  const [sx, sy] = toScreen(pad.x, pad.y);
+  const R = [82, 82, 82, 94, 100, 114][Math.min(5, n)] * view.ui;
+  const up = sy > 190 * view.ui;
+  const spread = Math.min(3, 0.75 * (n - 1));
+  const base = up ? -Math.PI / 2 : Math.PI / 2;
+  const a = n === 1 ? base : base + (i - (n - 1) / 2) * (spread / Math.max(1, n - 1)) * (up ? 1 : -1);
+  let x = sx + Math.cos(a) * R, y = sy + Math.sin(a) * R * 0.95;
+  x = clamp(x, 40 * view.ui, view.w - 40 * view.ui); y = clamp(y, 40 * view.ui, view.h - 60 * view.ui);
+  return [x, y];
+}
+function openBuildRing(pad) {
+  closeRing(); Audio2.sfx('pop'); clearHint(); if (!TUT.active) UI.hush();
+  UI.ring = { pad, sel: null };
+  const r = $('ring'); r.hidden = false;
+  const types = B.team;
+  types.forEach((t, i) => {
+    const D = CATS[t];
+    const b = el('button', 'ropt'); b.dataset.t = t;
+    b.style.backgroundImage = `url(img/${catImg(t, 0)}.webp)`;
+    b.innerHTML = `<span class="role">${D.roleIcon}</span><span class="price"><img src="img/coin.webp" alt="">${D.cost}</span>`;
+    const [x, y] = ringPos(pad, types.length, i); b.style.left = x + 'px'; b.style.top = y + 'px';
+    b.style.animationDelay = (i * 0.03) + 's';
+    if (B.coins < D.cost) b.classList.add('poor');
+    b.onclick = e => { e.stopPropagation(); pickBuild(t, b); };
+    r.appendChild(b);
+  });
+  UI.onEvent('padTap', { pad });
+}
+function pickBuild(t, b) {
+  const pad = UI.ring.pad, D = CATS[t];
+  if (!tutAllow('select', { type: t })) { Audio2.sfx('deny'); return; }
+  if (UI.ring.sel === t) {
+    if (B.coins < D.cost) { Audio2.sfx('deny'); UI.toast('Need more coins', D.cost + ' coins', 'coin'); return; }
+    if (!tutAllow('build', { type: t, pad })) { Audio2.sfx('deny'); return; }
+    closeRing(); buildCat(pad, t); return;
+  }
+  UI.ring.sel = t; Audio2.sfx('tap');
+  [...$('ring').children].forEach(x => x.classList.toggle('sel', x === b));
+  UI.preview = t === 'guard' ? { x: pad.rally.x, y: pad.rally.y, r: 85, color: 'rgba(134,239,172,0.15)' } : t === 'bell' ? null : { x: pad.x, y: pad.y, r: D.range, color: 'rgba(255,255,255,0.13)' };
+  showInfo(t, 0, null);
+  UI.onEvent('select:' + t, {});
+}
+function openCatRing(pad) {
+  closeRing(); Audio2.sfx('pop'); clearHint(); if (!TUT.active) UI.hush();
+  const c = pad.cat; UI.ring = { pad, sel: null, cat: c };
+  const r = $('ring'); r.hidden = false;
+  const opts = [];
+  if (c.rank < 3) opts.push({ id: 'train', html: `<span class="price"><img src="img/coin.webp" alt="">${trainCost(c)}</span>`, icon: '⬆️', poor: B.coins < trainCost(c) });
+  opts.push({ id: 'sell', html: `<span class="price"><img src="img/coin.webp" alt="">+${sellValue(c)}</span>`, icon: '💰' });
+  if (c.rank === 3 && !c.mastery && B.w > c.masteryAsked) opts.push({ id: 'mastery', icon: '🌟', html: '<span class="price">Mastery</span>' });
+  opts.forEach((o, i) => {
+    const b = el('button', 'ropt icon' + (o.poor ? ' poor' : ''), o.icon + o.html);
+    const [x, y] = ringPos(pad, opts.length, i); b.style.left = x + 'px'; b.style.top = y + 'px';
+    b.onclick = e => {
+      e.stopPropagation();
+      if (o.id === 'sell') { if (UI.ring.sel === 'sell') { closeRing(); sellCat(c); } else { UI.ring.sel = 'sell'; [...r.children].forEach(x => x.classList.toggle('sel', x === b)); Audio2.sfx('tap'); } }
+      if (o.id === 'mastery') { closeRing(); UI.mastery(c); }
+      if (o.id === 'train') {
+        if (UI.ring.sel !== 'train') { UI.ring.sel = 'train'; [...r.children].forEach(x => x.classList.toggle('sel', x === b)); Audio2.sfx('tap'); showInfo(c.type, c.rank, c.mastery, c, 'train'); return; }
+        if (!trainCat(c)) { Audio2.sfx('deny'); UI.toast('Need more coins', trainCost(c) + ' coins · merging is cheaper!', 'coin'); return; }
+        closeRing();
+      }
+    };
+    r.appendChild(b);
+  });
+  UI.preview = c.type === 'guard' ? { x: pad.rally.x, y: pad.rally.y, r: 85, color: 'rgba(134,239,172,0.15)' } : c.type === 'bell' ? null : { x: pad.x, y: pad.y, r: catStats(c).range, color: 'rgba(255,255,255,0.13)' };
+  showInfo(c.type, c.rank, c.mastery, c);
+}
+function showInfo(type, rank, mastery, cat, mode) {
+  const D = CATS[type];
+  const chips = [`<span>${D.roleIcon} ${D.role}</span>`];
+  if (type === 'bell') chips.push(`<span class="cheer">🔔 Cheers ${D.links[rank]} cats +${Math.round(D.buff[rank] * 100)}%</span>`);
+  else if (type === 'guard') chips.push('<span>🚧 Blocks road</span>');
+  else chips.push(D.air ? '<span>✈️ Hits flyers</span>' : '<span class="no">Ground only</span>');
+  if (D.dmgType === 'magic') chips.push('<span>⚡ Beats shells</span>');
+  if (cat && cat.cheer) chips.push(`<span class="cheer">🔔 Cheered +${Math.round(cat.cheer.buff * 100)}%</span>`);
+  let next = '';
+  if (rank === 0 && !cat) next = 'Merge 2 same cats to rank up!';
+  if (rank === 0 && cat) next = B.cats.some(o => o !== cat && o.type === type && o.rank === 0) ? '👉 Drag it onto its twin to merge!' : 'Buy a twin, then drag to merge!';
+  if (rank === 1) next = `Merge 2 ★★ → ★★★ ${D.skill3.name}: ${D.skill3.line}`;
+  if (rank === 2) next = `${D.skill3.name} ✓ · Merge 2 ★★★ → ★★★★ Mastery`;
+  if (rank === 3) { const m = D.masteries.find(m => m.id === mastery); next = m ? `${m.icon} ${m.name}: ${m.line}` : 'Mastery: answer to choose a form'; }
+  if (mode === 'train') next = `⬆️ Train to ${'★'.repeat(rank + 2)} for ${trainCost(cat)} coins (merging twins is cheaper)`;
+  const i = $('info');
+  i.innerHTML = `<img src="img/${catImg(type, rank)}.webp" alt=""><div><div class="iname">${D.name} <span class="stars">${'★'.repeat(rank + 1)}</span></div><div class="chips">${chips.join('')}</div><div class="iline">${D.line}</div><div class="inext">${next}</div></div>`;
+  infoShown(i);
+}
+// outside the tutorial the info strip replaces a free-standing mentor bubble
+function infoShown(i) { if (!TUT.active && !UI.mAt) UI.hush(); i.hidden = false; }
+function showHeroInfo() {
+  const i = $('info');
+  i.innerHTML = `<img src="img/hero.webp" alt=""><div><div class="iname">${HERO.name}</div><div class="chips"><span>🦸 Hero</span><span>🐾 Pounce</span><span>🚧 Blocks</span></div><div class="iline">${HERO.line}</div></div>`;
+  infoShown(i);
+}
+
+/* ---------- tutorial (Whisker Home, stage 1) ---------- */
+const TUT = { active: false, steps: [], i: 0, t: 0 };
+function tutL1() {
+  const optScr = t => () => { const b = document.querySelector(`.ropt[data-t="${t}"]`); if (!b) return null; const c = rectCenter(b), px = UI.ring ? toScreen(UI.ring.pad.x, 0)[0] : c[0]; return [c[0], c[1], c[0] > px ? 'R' : 'L']; };
+  const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
+  const cafe = () => { const e = pathEnd({ pi: 0 }); return toScreen(e[0] - 70, e[1] - 30); };
+  const coinScr = () => { const r = $('cCoin').getBoundingClientRect(); return [r.right, r.bottom, 'R']; };
+  const lastCat = () => { const c = TUT.lastCat; return c && B.cats.includes(c) ? toScreen(c.x, c.y - 40) : null; };
+  return [
+    { say: MOCHI.hello, wait: 2.6, at: cafe, pose: 'worry' },
+    { say: MOCHI.tapPad, pad: 0, on: 'padTap' },
+    { say: MOCHI.pickArcher, opt: 'archer', hand: optScr('archer'), on: 'select:archer' },
+    { say: MOCHI.confirm, opt: 'archer', hand: optScr('archer'), on: 'build' },
+    { say: MOCHI.flag, flag: true, hand: flagScr, on: 'waveStart' },
+    { say: MOCHI.coins, wait: 3.2, at: coinScr, pose: 'cheer' },
+    { free: true, on: 'waveClear' },
+    { say: MOCHI.guards, pad: 1, coins: 70, on: 'padTap' },
+    { say: MOCHI.pickGuard, opt: 'guard', hand: optScr('guard'), on: 'select:guard' },
+    { say: MOCHI.confirm, opt: 'guard', hand: optScr('guard'), on: 'build' },
+    { say: MOCHI.flag, flag: true, hand: flagScr, on: 'waveStart' },
+    { free: true, on: 'waveClear' },
+    { say: MOCHI.another, pad: 2, coins: 60, on: 'padTap' },
+    { say: MOCHI.pickArcher, opt: 'archer', hand: optScr('archer'), on: 'select:archer' },
+    { say: MOCHI.confirm, opt: 'archer', hand: optScr('archer'), on: 'build' },
+    { say: MOCHI.drag, drag: [2, 0], on: 'merge' },
+    { say: MOCHI.merged, wait: 3, at: lastCat, pose: 'cheer' },
+    { say: MOCHI.go, flag: true, hand: flagScr, on: 'waveStart' }
+  ];
+}
+function tutStart(steps) { TUT.active = true; TUT.steps = steps; TUT.i = -1; tutNext(); }
+function tutStep() { return TUT.active ? TUT.steps[TUT.i] : null; }
+function tutNext() {
+  TUT.i++; TUT.t = 0;
+  const s = TUT.steps[TUT.i];
+  UI.highlightPad = null; UI.unpoint();
+  if (!s) { TUT.active = false; UI.hush(); SAVE.seen.tut1 = 1; persist(); return; }
+  if (s.coins && B.coins < s.coins) { const add = s.coins - B.coins; addCoins(add, 640, 360); UI.toast('Gift from Mochi!', '+' + add + ' coins', 'coin'); }
+  if (s.pad != null) {
+    let p = B.pads[s.pad];
+    if (p.cat) p = B.pads.filter(q => !q.cat).sort((a, b) => dist(a.x, a.y, p.x, p.y) - dist(b.x, b.y, p.x, p.y))[0];
+    if (!p) { tutNext(); return; }
+    s.p = p.i; UI.highlightPad = p.i; s.hand = () => toScreen(B.pads[s.p].x, B.pads[s.p].y - 10);
+  }
+  if (s.drag) {
+    const arch = B.cats.filter(c => c.type === 'archer' && c.rank === 0);
+    if (arch.length < 2) { tutNext(); return; }
+    const lp = TUT.lastPad;
+    const from = lp && lp.cat && lp.cat.type === 'archer' && lp.cat.rank === 0 ? lp : arch[arch.length - 1].pad;
+    const to = arch.find(c => c.pad !== from).pad;
+    s.d = [from.i, to.i];
+  }
+  let at = s.at || s.hand || null;
+  if (s.d) at = () => toScreen(B.pads[s.d[1]].x, B.pads[s.d[1]].y - 34);
+  if (s.say) UI.say(s.say, 0, at, s.pose); else UI.hush();
+  if (s.hand) UI.point(s.hand);
+  if (s.d) {
+    const [a, b] = s.d;
+    UI.highlightPad = b;
+    UI.pointDrag(() => toScreen(B.pads[a].x, B.pads[a].y - 30), () => toScreen(B.pads[b].x, B.pads[b].y - 30));
+  }
+}
+function tutEvent(name, data) {
+  if (name === 'build' && data) { TUT.lastPad = data.pad; TUT.lastCat = data.cat; }
+  if (name === 'merge' && data) TUT.lastCat = data.cat;
+  const s = tutStep(); if (!s) return;
+  if (s.on === name) {
+    if (s.say && s.on === 'waveStart') UI.hush();
+    setTimeout(tutNext, s.on === 'padTap' ? 50 : 150);
+  }
+}
+function tutTick(dt) {
+  const s = tutStep(); if (!s) return;
+  if (s.wait) { TUT.t += dt; if (TUT.t >= s.wait) tutNext(); }
+}
+function tutAllow(action, d = {}) {
+  const s = tutStep(); if (!s || s.free) return true;
+  if (s.wait) return action !== 'flag';
+  if (action === 'pad') return s.p != null && d.pad.i === s.p;
+  if (action === 'select' || action === 'build') return s.opt === d.type;
+  if (action === 'flag') return !!s.flag;
+  if (action === 'drag') return !!s.d && d.from && d.from.i === s.d[0];
+  if (action === 'drop') return !!s.d && d.to.i === s.d[1];
+  return false;
+}
+
+/* ---------- lessons that appear when they are useful: buying, merging, training, skills ---------- */
+const HINT = { t: 0, gap: 4 };
+function hintTick(dt) {
+  if (!B || SIM.on || TUT.active || overlays.size || B.state === 'won' || B.state === 'lost' || UI.ring || UI.drag || UI.aim) return;
+  if (UI.hintFx && performance.now() > UI.hintFx.until) clearHint();
+  HINT.gap -= dt; HINT.t -= dt;
+  if (HINT.t > 0 || HINT.gap > 0 || UI.hintFx) return;
+  HINT.t = 0.8;
+  const idle = B.t - B.lastAct, foes = B.foes.some(f => !f.dead);
+  let pair = null;
+  for (const a of B.cats) { const b = B.cats.find(c => canMerge(a, c)); if (b) { pair = [a, b]; break; } }
+  const free = B.pads.filter(p => !p.cat), minCost = Math.min(...B.team.map(t => CATS[t].cost));
+  if (pair && idle > 6 && UI.hint('merge', MOCHI.merge, { at: () => toScreen(pair[1].x, pair[1].y - 34), dur: 5.5, max: 3, twins: pair })) {
+    UI.pointDrag(() => toScreen(pair[0].x, pair[0].y - 30), () => toScreen(pair[1].x, pair[1].y - 30)); HINT.gap = 22; return;
+  }
+  if (free.length && B.coins >= minCost && idle > 7) {
+    const p = free.slice().sort((a, b) => a.rally.d - b.rally.d)[Math.min(free.length - 1, 1)];
+    if (UI.hint('buy', MOCHI.buy, { at: () => toScreen(p.x, p.y - 10), dur: 5.5, max: 3, pad: p.i, hand: true })) { HINT.gap = 25; return; }
+  }
+  if (!free.length && !pair && idle > 8) {
+    const c = B.cats.filter(c => c.rank < 3 && B.coins >= trainCost(c)).sort((a, b) => trainCost(a) - trainCost(b))[0];
+    if (c && UI.hint('train', MOCHI.train, { at: () => toScreen(c.x, c.y - 34), dur: 5, max: 2 })) { HINT.gap = 25; return; }
+  }
+  if (free.length && B.cats.length >= 3 && B.lv >= 1 && B.w >= 2 && !foes && UI.hint('move', MOCHI.move, { dur: 4.5 })) { HINT.gap = 20; return; }
+  if (B.state === 'wave' && foes) for (const [id, s] of Object.entries(B.skills)) {
+    if (s.cd > 0) continue;
+    const D = SKILLS[id], b = document.querySelector(`.spell[data-id="${id}"]`); if (!b) continue;
+    const text = id === 'meteor' ? MOCHI.meteor : id === 'nap' ? MOCHI.nap : 'Tap ' + D.name + (D.aim ? ', then tap the road!' : '!');
+    if (UI.hint('skill:' + id, text, { at: () => { const c = rectCenter(b); return [c[0], c[1] - b.offsetHeight * 0.2, 'L']; }, dur: 4.5, hand: true })) { HINT.gap = 15; return; }
+  }
+}
+
+/* ---------- input ---------- */
+let down = null;
+function padAt(wx, wy) { return B.pads.find(p => ((wx - p.x) / 46) ** 2 + ((wy - p.y + 12) / 52) ** 2 <= 1) || null; }
+function flagAt(wx, wy) { const k = flagK(); return B.canCall && B.flags.some(f => dist(wx, wy, f.x, f.y - 6 - 34 * k) < 46 * k + 8); }
+function heroAt(wx, wy) { const h = B.hero; return h && !h.dead && dist(wx, wy, h.x, h.y - 40) < 46; }
+function giftAt(wx, wy) { return B.gifts.find(gf => gf.landed && dist(wx, wy, gf.x, gf.y - 26) < 48); }
+
+cv.addEventListener('pointerdown', e => {
+  if (screen !== 'battle' || !B || overlays.size) return;
+  Audio2.init();
+  const [wx, wy] = toWorld(e.clientX, e.clientY);
+  const pad = padAt(wx, wy);
+  down = { sx: e.clientX, sy: e.clientY, wx, wy, pad, cat: pad && pad.cat, id: e.pointerId };
+  try { cv.setPointerCapture(e.pointerId); } catch (er) {}
+});
+cv.addEventListener('pointermove', e => {
+  if (!down || down.id !== e.pointerId) return;
+  const [wx, wy] = toWorld(e.clientX, e.clientY);
+  if (!UI.drag && down.cat && !UI.aim && Math.hypot(e.clientX - down.sx, e.clientY - down.sy) > 14) {
+    if (!tutAllow('drag', { from: down.pad })) return;
+    UI.drag = { cat: down.cat, x: wx, y: wy }; closeRing(); Audio2.sfx('tap');
+    if (TUT.active && tutStep() && tutStep().d) UI.unpoint(); else { clearHint(); UI.hush(); }
+  }
+  if (UI.drag) { UI.drag.x = wx; UI.drag.y = wy; }
+});
+cv.addEventListener('pointerup', e => {
+  if (!down || down.id !== e.pointerId) return;
+  const [wx, wy] = toWorld(e.clientX, e.clientY);
+  down = null;
+  if (UI.drag) {
+    const c = UI.drag.cat; UI.drag = null;
+    if (!B.cats.includes(c)) return;
+    const to = padAt(wx, wy);
+    if (to && to.cat && canMerge(c, to.cat) && tutAllow('drop', { to })) { mergeCats(c, to.cat); return; }
+    if (to && !to.cat && to !== c.pad && !TUT.active) { moveCat(c, to); return; }
+    Audio2.sfx('close');
+    if (TUT.active && tutStep() && tutStep().d) { TUT.i--; tutNext(); }   // replay the drag lesson
+    return;
+  }
+  tap(wx, wy);
+});
+cv.addEventListener('pointercancel', () => { down = null; UI.drag = null; });
+
+function tap(wx, wy) {
+  if (UI.aim) {
+    const id = UI.aim; setAim(null);
+    if (wx < 0 || wy < 0 || wx > WORLD_W || wy > WORLD_H) return;
+    ring(wx, wy, 85, '#fde68a', 0.6, 4);
+    fireSkill(id, wx, wy);
+    return;
+  }
+  const gf = giftAt(wx, wy);
+  if (gf) {
+    B.gifts.splice(B.gifts.indexOf(gf), 1); closeRing(); Audio2.sfx('gift'); burst(gf.x, gf.y - 30, 20, { k: 'star', colors: ['#fde047', '#f9a8d4', '#fff'] });
+    askWord({ title: 'Open the gift!', icon: 'gift', good: 'A lovely surprise!' }, right => { if (!B) return; if (right) giftReward(true); else punish(); });
+    return;
+  }
+  if (flagAt(wx, wy)) {
+    if (!tutAllow('flag')) { Audio2.sfx('deny'); return; }
+    closeRing(); startWave(B.w >= 0); return;
+  }
+  if (heroAt(wx, wy) && !TUT.active) { selectHero(!B.hero.sel); return; }
+  const pad = padAt(wx, wy);
+  if (pad) {
+    if (!tutAllow(pad.cat ? 'cat' : 'pad', { pad })) { Audio2.sfx('deny'); return; }
+    if (B.hero) B.hero.sel = false;
+    if (UI.ring && UI.ring.pad === pad) { closeRing(); Audio2.sfx('close'); return; }
+    if (pad.cat) openCatRing(pad); else openBuildRing(pad);
+    return;
+  }
+  if (B.hero && B.hero.sel) { if (heroMoveTo(wx, wy)) { selectHero(false); return; } }
+  if (UI.ring) { if (TUT.active && tutStep() && tutStep().opt) return; closeRing(); Audio2.sfx('close'); }
+}
+function selectHero(on) {
+  if (!B.hero || B.hero.dead) { if (B.hero && B.hero.dead) UI.toast('Captain is resting', Math.ceil(B.hero.rt) + 's', 'hero'); return; }
+  closeRing(); B.hero.sel = on; Audio2.sfx(on ? 'pop' : 'close');
+  if (on) { showHeroInfo(); UI.say('Tap the road to move!', 2.5, () => B && B.hero ? toScreen(B.hero.x, B.hero.y - 50) : null); } else { $('info').hidden = true; UI.hush(); }
+}
+function setAim(a) {
+  UI.aim = a; $('aim').hidden = !a;
+  document.querySelectorAll('.spell').forEach(b => b.classList.toggle('aim', !!a && b.dataset.id === a));
+  if (a) { closeRing(); clearHint(); UI.hush(); }
+}
+
+/* ---------- skills dock ---------- */
+function buildDock() {
+  const d = $('dock'); d.innerHTML = '';
+  const mk = (id, img, lbl, name) => {
+    const b = el('button', 'spell', `<img src="img/${img}.webp" alt=""><i class="cd"></i><span class="t"></span><span class="lbl">${lbl}</span>`);
+    b.dataset.id = id; b.setAttribute('aria-label', name);
+    b.onclick = () => { if (!B || overlays.size) return; Audio2.init(); if (id === 'hero') selectHero(!B.hero.sel); else tapSkill(id); };
+    d.appendChild(b);
+  };
+  if (B.hero) mk('hero', 'hero', 'Captain', HERO.name);
+  for (const id of Object.keys(B.skills)) mk(id, SKILLS[id].img, SKILL_LBL[id], SKILLS[id].name);
+  d.hidden = !d.children.length;
+}
+function tapSkill(id) {
+  const s = B.skills[id], D = SKILLS[id]; if (!s) return;
+  if (UI.aim === id) { setAim(null); return; }
+  if (TUT.active || B.state === 'won' || B.state === 'lost') { Audio2.sfx('deny'); return; }
+  if (s.cd > 0) { Audio2.sfx('deny'); UI.toast(D.name, B.state === 'wave' ? 'Ready in ' + Math.ceil(s.cd) + 's' : 'Recharges during rounds', D.img); return; }
+  if (!B.foes.some(f => !f.dead)) { Audio2.sfx('deny'); UI.toast('No foes yet', 'Save it for a round', D.img); return; }
+  Audio2.sfx('tap');
+  if (D.aim) { setAim(id); return; }
+  setAim(null); fireSkill(id);
+}
+/* the skill always fires. A right answer makes it MEGA, a wrong one helps the mice. */
+function fireSkill(id, x, y) {
+  const s = B.skills[id], D = SKILLS[id];
+  s.cd = s.max;
+  askWord({ title: 'MEGA ' + D.name + '?', icon: D.img, sub: 'Right: ' + D.mega, good: 'MEGA power!' }, right => { if (!B) return; castSkill(id, right, x, y); if (!right) punish(); });
+}
+
+$('bSpeed').onclick = () => { if (!B) return; B.speed = B.speed === 1 ? 2 : 1; Audio2.sfx('tap'); UI.hud(); };
+$('bPause').onclick = () => { if (!B || overlays.size) return; Audio2.sfx('tap'); openPause(); };
+$('goals').onclick = () => { if (!B || overlays.size) return; const G = goalsNow(); UI.toast('Three goals, three stars', `${G[0] ? '✓' : '✗'} No hearts lost · ${G[1] ? '✓' : '✗'} All answers right · ${G[2] ? '✓' : '✗'} In time`, 'star'); };
+
+function soundToggles() {
+  const wrap = el('div', 'toggles');
+  const mk = (key, on, off) => { const b = el('button', 'ib' + (SAVE[key] ? '' : ' off'), SAVE[key] ? on : off); b.onclick = () => { SAVE[key] = !SAVE[key]; persist(); b.textContent = SAVE[key] ? on : off; b.classList.toggle('off', !SAVE[key]); Audio2.setOpts({ sfx: SAVE.sfx, music: SAVE.music }); Audio2.sfx('tap'); }; return b; };
+  wrap.appendChild(mk('music', '🎵', '🎵')); wrap.appendChild(mk('sfx', '🔊', '🔇')); wrap.appendChild(mk('voice', '🗣️', '🗣️'));
+  return wrap;
+}
+function openPause() {
+  const ii = B.ii, s = B.lv;
+  showCard({ emoji: '😺', tag: 'PAUSED', title: 'Cat nap break', line: 'Music · Sounds · Voice', toggles: soundToggles(),
+    buttons: [{ label: 'Resume', cls: 'green' }, { label: 'Restart', cls: 'plain', fn: () => startStage(ii, s) }, { label: 'Islands', cls: 'plain', fn: () => showSea() }] });
+}
+
+/* ---------- screens ---------- */
+function hideAll() {
+  ['title', 'world', 'hud', 'dock', 'ring', 'info', 'mentor', 'banner', 'toast', 'aim', 'card', 'book', 'isle', 'team', 'word'].forEach(id => $(id).hidden = true);
+  overlays.clear(); cardQ.length = 0; wordOpen = false; UI.queue = []; UI.unpoint(); UI.hintFx = null; UI.twins = null; UI.highlightPad = null; UI.preview = null; UI.aim = null; UI.mAt = null;
+}
+function showTitle() { hideAll(); screen = 'title'; $('title').hidden = false; }
+const starStr = n => '⭐'.repeat(n) + '<span class="dim">' + '⭐'.repeat(3 - n) + '</span>';
+function showSea() {
+  hideAll(); screen = 'world'; B = null; TUT.active = false;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+  $('world').hidden = false; Audio2.play('menu');
+  const row = $('isles'); row.innerHTML = '';
+  let focus = null;
+  ISLANDS.forEach((I, ii) => {
+    const open = islandOpen(ii), st = islandStars(I.id), isNext = open && cleared(I.id) < 6 && (ii === ISLANDS.length - 1 || !islandOpen(ii + 1) || cleared(I.id) === 0);
+    const b = el('button', 'isle' + (open ? '' : ' locked') + (ii % 2 ? ' low' : '') + (isNext && !focus ? ' next' : ''),
+      `<img src="img/${I.icon}.webp" alt=""><b>${I.name}</b><span class="topic">${I.topic}</span><span class="ist">${open ? '⭐ ' + st + ' / 18' : '🔒 Win ' + ISLANDS[ii - 1].name + ' A2'}</span>`);
+    if (isNext && !focus) focus = b;
+    b.onclick = () => { Audio2.init(); if (!open) { Audio2.sfx('deny'); UI.toast('Locked', 'Win ' + ISLANDS[ii - 1].name + ' A2 first', I.icon); return; } Audio2.sfx('tap'); openIsle(ii); };
+    row.appendChild(b);
+  });
+  COMING.forEach(([name, icon], i) => {
+    const b = el('button', 'isle soon' + ((ISLANDS.length + i) % 2 ? ' low' : ''), `<img src="img/${icon}.webp" alt="" loading="lazy"><b>${name}</b><span class="topic">Coming soon</span>`);
+    b.onclick = () => { Audio2.sfx('deny'); UI.toast(name + ' Island', 'Coming soon!', icon); };
+    row.appendChild(b);
+  });
+  $('wStars').textContent = totalStars();
+  if (focus) row.scrollLeft = Math.max(0, focus.offsetLeft - view.w / 2 + focus.offsetWidth / 2);
+}
+$('isles').addEventListener('wheel', e => { $('isles').scrollLeft += e.deltaY + e.deltaX; e.preventDefault(); }, { passive: false });
+
+function openIsle(ii, sel) {
+  const I = ISLANDS[ii];
+  if (sel == null) sel = Math.min(5, cleared(I.id));
+  UI.isle = { ii, s: sel };
+  $('isle').hidden = false; overlays.add('isle');
+  $('iIcon').src = 'img/' + I.icon + '.webp'; $('iName').textContent = I.name;
+  $('iTopic').textContent = I.topic + ' · ⭐ ' + islandStars(I.id) + ' / 18';
+  const sb = $('iStages'); sb.innerHTML = '';
+  for (let s = 0; s < 6; s++) {
+    const open = stageOpen(ii, s);
+    const b = el('button', 'stg' + (s === sel ? ' on' : '') + (open ? '' : ' locked'), `<b>${CEFR[s]}</b><span>${open ? starStr(stageStars(I.id, s)) : '🔒'}</span>`);
+    b.onclick = () => { if (!open) { Audio2.sfx('deny'); UI.toast('Locked', 'Win ' + CEFR[s - 1] + ' first', 'star'); return; } Audio2.sfx('tap'); openIsle(ii, s); };
+    sb.appendChild(b);
+  }
+  const S = makeStage(ii, sel), mask = (SAVE.st[I.id] || [])[sel] || 0;
+  $('iMap').src = 'img/' + S.map + '.webp'; $('iStage').textContent = S.name; $('iTag').textContent = 'STAGE ' + (sel + 1) + ' · ENGLISH ' + S.cefr;
+  const chips = [`🌊 ${S.rounds.length} rounds`, `👑 ${FOES[S.boss].name}`];
+  if (S.mids.length) chips.push(`⚔️ ${S.mids.length} mid-boss${S.mids.length > 1 ? 'es' : ''}`);
+  [...new Set(Object.values(S.hazRounds))].forEach(h => chips.push(`${HAZARDS[h].icon} ${HAZARDS[h].name}`));
+  if (S.scRounds.length && S.tunnels.length) chips.push('🕳️ Shortcut rounds');
+  $('iChips').innerHTML = chips.map(c => `<span>${c}</span>`).join('');
+  $('iGoals').innerHTML = [['No hearts lost', 1], ['All answers right', 2], [ii === 0 && sel === 0 ? 'Win the game' : 'Win in ' + fmtTime(S.par), 4]].map(([t, bit]) => `<div><i class="${mask & bit ? '' : 'dim'}">⭐</i>${t}</div>`).join('');
+  teamRow();
+  $('iPlay').onclick = () => { Audio2.sfx('tap'); startStage(ii, sel); };
+}
+function teamRow() {
+  const T = currentTeam();
+  $('iTeam').innerHTML = T.cats.map(t => `<img src="img/${catImg(t, 0)}.webp" alt="${CATS[t].name}">`).join('') + (T.skills.length ? '<span>+</span>' + T.skills.map(k => `<img class="sk" src="img/${SKILLS[k].img}.webp" alt="${SKILLS[k].name}">`).join('') : '');
+}
+$('iX').onclick = () => { $('isle').hidden = true; overlays.delete('isle'); Audio2.sfx('close'); };
+$('iTeamBtn').onclick = () => { Audio2.sfx('tap'); openTeam(); };
+$('wTeam').onclick = () => { Audio2.init(); Audio2.sfx('tap'); openTeam(); };
+
+/* team picker: 5 cats and 3 skills per game */
+function openTeam() {
+  const T = currentTeam(), sel = { cats: T.cats.slice(), skills: T.skills.slice() };
+  $('team').hidden = false; overlays.add('team');
+  const info = (t, l) => { $('tmInfo').innerHTML = `<b>${t}</b> ${l}`; };
+  const draw = () => {
+    $('tmCount').textContent = `${sel.cats.length} / 5 cats · ${sel.skills.length} / 3 skills`;
+    const cg = $('tmCats'); cg.innerHTML = '';
+    CAT_ORDER.forEach(t => {
+      const D = CATS[t], u = unlockOf('cat', t), ok = hasCat(t), on = sel.cats.includes(t);
+      const b = el('button', 'tile' + (on ? ' on' : '') + (ok ? '' : ' locked'), `<span class="role">${D.roleIcon}</span><span class="nm">${ok ? D.name : unlockShort(u)}</span>`);
+      b.style.backgroundImage = `url(img/${catImg(t, 0)}.webp)`;
+      b.onclick = () => {
+        if (!ok) { Audio2.sfx('deny'); info('🔒 ' + D.name, '· Unlock: ' + unlockText(u)); return; }
+        info(D.name, `· ${D.roleIcon} ${D.role} · ${D.cost} coins · ${D.line}`);
+        if (on) { if (sel.cats.length <= 1) { Audio2.sfx('deny'); return; } sel.cats.splice(sel.cats.indexOf(t), 1); Audio2.sfx('close'); }
+        else { if (sel.cats.length >= 5) { Audio2.sfx('deny'); info('Team is full!', 'Tap a picked cat to take it out first.'); return; } sel.cats.push(t); Audio2.sfx('pop'); }
+        draw();
+      };
+      cg.appendChild(b);
+    });
+    const sg = $('tmSkills'); sg.innerHTML = '';
+    SKILL_ORDER.forEach(k => {
+      const D = SKILLS[k], u = unlockOf('skill', k), ok = hasSkill(k), on = sel.skills.includes(k);
+      const b = el('button', 'tile' + (on ? ' on' : '') + (ok ? '' : ' locked'), `<span class="nm">${ok ? SKILL_LBL[k] : unlockShort(u)}</span>`);
+      b.style.backgroundImage = `url(img/${D.img}.webp)`;
+      b.onclick = () => {
+        if (!ok) { Audio2.sfx('deny'); info('🔒 ' + D.name, '· Unlock: ' + unlockText(u)); return; }
+        info(D.name, `· ${D.line} Recharge ${D.cd}s. Right answer: ${D.mega}`);
+        if (on) { sel.skills.splice(sel.skills.indexOf(k), 1); Audio2.sfx('close'); }
+        else { if (sel.skills.length >= 3) { Audio2.sfx('deny'); info('Three skills only!', 'Tap a picked skill to take it out first.'); return; } sel.skills.push(k); Audio2.sfx('pop'); }
+        draw();
+      };
+      sg.appendChild(b);
+    });
+  };
+  info('Pick 5 cats and 3 skills.', 'Win stages and collect ⭐ to unlock more.' + (hasHero() ? ' Captain Whiskers always comes along.' : ''));
+  draw();
+  $('tmDone').onclick = () => {
+    SAVE.team = { cats: CAT_ORDER.filter(t => sel.cats.includes(t)), skills: SKILL_ORDER.filter(k => sel.skills.includes(k)) }; persist();
+    $('team').hidden = true; overlays.delete('team'); Audio2.sfx('right');
+    if (!$('isle').hidden) teamRow();
+  };
+}
+
+let startToken = 0;
+async function startStage(ii, s) {
+  const S = makeStage(ii, s), team = currentTeam(), tok = ++startToken;
+  const need = new Set([S.map, ...CORE]), seen = new Set();
+  team.cats.forEach(t => { for (let r = 0; r < 4; r++) need.add(catImg(t, r)); });
+  team.skills.forEach(k => need.add(SKILLS[k].img));
+  const addFoe = t => { if (seen.has(t)) return; seen.add(t); const D = FOES[t]; if (!D) { need.add(t); return; } need.add(D.img); if (D.bare) need.add(D.bare); if (D.split) addFoe(D.split[0]); (SUMMONS[t] || []).forEach(addFoe); };
+  S.rounds.forEach(gr => gr.forEach(x => addFoe(x.type))); addFoe('gold');
+  const list = [...need].filter(n => !IMG[n]);
+  if (list.length) {
+    $('lText').textContent = 'Sailing to ' + S.name + '…'; $('lbar').style.width = '0%'; $('loading').hidden = false;
+    let done = 0;
+    await Promise.all(list.map(n => loadImg(n).then(() => { done++; $('lbar').style.width = (done / list.length * 100) + '%'; })));
+    $('loading').hidden = true;
+    if (tok !== startToken) return;
+  }
+  hideAll(); closeRing();
+  document.querySelectorAll('.cfly').forEach(e => e.remove()); pendingCoins = 0;
+  newBattle(ii, s, team); screen = 'battle'; TUT.active = false; HINT.gap = 5; HINT.t = 0;
+  $('hud').hidden = false; buildDock(); UI.hud(); UI.bossBar(); goalSeen = [true, true, true];
+  $('cClock').hidden = B.tut; $('g2').hidden = B.tut;
+  Audio2.play(S.music);
+  UI.banner(S.name, S.isl.topic + ' · English ' + S.cefr, false);
+  const flagScr = () => { const f = B.flags[0]; return toScreen(f.x, f.y - 6 - 34 * flagK()); };
+  if (B.tut && !SAVE.seen.tut1) setTimeout(() => B && B.tut && B.w < 0 && tutStart(tutL1()), 700);
+  else setTimeout(() => {
+    if (!B || B.w >= 0 || overlays.size || SIM.on) return;
+    if (!B.tut && UI.hint('stars', MOCHI.stars, { at: () => { const r = $('goals').getBoundingClientRect(); return [r.left, r.bottom, 'L']; }, dur: 4.5, pose: 'cheer' })) return;
+    UI.say(MOCHI.flag, 3.5, flagScr);
+  }, 1400);
+}
+
+/* cat book */
+function openBook(tab = 'cats') {
+  $('book').hidden = false; overlays.add('book');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.t === tab));
+  const list = $('blist'); list.innerHTML = ''; list.scrollTop = 0;
+  if (tab === 'cats') {
+    CAT_ORDER.forEach(t => {
+      const D = CATS[t], ok = hasCat(t), u = unlockOf('cat', t);
+      const it = el('div', 'bitem' + (ok ? '' : ' locked'));
+      it.innerHTML = `<img src="img/${catImg(t, 0)}.webp" alt="" loading="lazy"><div><b>${ok ? D.name : '???'}</b> <span class="chips" style="display:inline-flex"><span>${D.roleIcon} ${D.role}</span></span>
+        <p>${ok ? D.line : '🔒 Unlock: ' + unlockText(u)}</p><div class="looks">${[1, 2, 3].map(r => `<img src="img/${catImg(t, r)}.webp" alt="" loading="lazy">`).join('')}</div>
+        ${ok ? `<div class="tree">★★★ ${D.skill3.name}: ${D.skill3.line}<br>★★★★ ${D.masteries.map(m => m.icon + ' ' + m.name).join(' or ')}</div>` : ''}</div>`;
+      list.appendChild(it);
+    });
+    const ok = hasHero();
+    const it = el('div', 'bitem' + (ok ? '' : ' locked'));
+    it.innerHTML = `<img src="img/hero.webp" alt=""><div><b>${ok ? HERO.name : '???'}</b><p>${ok ? 'Hero. ' + HERO.line + ' Pounces on big foes.' : '🔒 Unlock: ' + unlockText(unlockOf('hero', 'hero'))}</p></div>`;
+    list.appendChild(it);
+  } else if (tab === 'skills') {
+    SKILL_ORDER.forEach(k => {
+      const D = SKILLS[k], ok = hasSkill(k), u = unlockOf('skill', k);
+      const it = el('div', 'bitem' + (ok ? '' : ' locked'));
+      it.innerHTML = `<img src="img/${D.img}.webp" alt="" loading="lazy"><div><b>${ok ? D.name : '???'}</b><p>${ok ? D.line : '🔒 Unlock: ' + unlockText(u)}</p>${ok ? `<div class="tree">⏳ Recharge ${D.cd}s<br>📚 Right answer: ${D.mega}</div>` : ''}</div>`;
+      list.appendChild(it);
+    });
+  } else {
+    const row = t => {
+      const D = FOES[t]; const ok = SAVE.dev || t === 'mouse' || SAVE.seen['foe:' + t] || SAVE.seen['boss:' + t];
+      const it = el('div', 'bitem' + (ok ? '' : ' locked'));
+      it.innerHTML = `<img src="img/${D.img}.webp" alt="" loading="lazy"><div><b>${ok ? D.name : '???'}</b>${D.boss ? ' <span class="chips" style="display:inline-flex"><span>👑 Boss</span></span>' : D.mid ? ' <span class="chips" style="display:inline-flex"><span>⚔️ Mid-boss</span></span>' : ''}<p>${ok ? D.line : 'Not met yet.'}</p>${ok && D.tip ? `<div class="tree">${D.tip}</div>` : ''}</div>`;
+      list.appendChild(it);
+    };
+    ISLANDS.forEach(I => {
+      list.appendChild(el('div', 'bhd', I.name + ' · ' + I.topic));
+      const set = I.id === 'home' ? ['mouse', 'gold', 'shrew', 'slime', 'beetle', 'bubblemouse', 'crow', 'drummer', 'moth', I.mid, ...I.bosses] : [...I.foes, I.mid, I.boss];
+      set.forEach(row);
+    });
+  }
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => { Audio2.sfx('tap'); openBook(t.dataset.t); });
+$('bookX').onclick = () => { $('book').hidden = true; overlays.delete('book'); Audio2.sfx('close'); };
+$('wBook').onclick = () => { Audio2.sfx('tap'); openBook(); };
+$('tBook').onclick = () => { Audio2.init(); Audio2.sfx('tap'); openBook(); };
+$('wBack').onclick = () => { Audio2.sfx('tap'); showTitle(); };
+$('tSound').onclick = () => { Audio2.init(); SAVE.music = SAVE.sfx = !(SAVE.music && SAVE.sfx); persist(); Audio2.setOpts({ sfx: SAVE.sfx, music: SAVE.music }); $('tSound').textContent = SAVE.sfx ? '🔊' : '🔇'; if (SAVE.music) Audio2.play('menu'); };
+/* testers: tap the logo five times to open every island, cat and skill */
+let logoTaps = 0, logoT = 0;
+$('tLogo').onclick = () => {
+  const now = performance.now(); logoTaps = now - logoT < 900 ? logoTaps + 1 : 1; logoT = now;
+  if (logoTaps >= 5) { logoTaps = 0; SAVE.dev = !SAVE.dev; persist(); Audio2.init(); Audio2.sfx(SAVE.dev ? 'unlock' : 'close'); UI.toast(SAVE.dev ? 'Tester mode ON' : 'Tester mode off', SAVE.dev ? 'Everything is unlocked' : 'Back to your own progress', 'star'); }
+};
+
+/* age gate (neutral): it only decides which kind of ads are shown */
+(function setupAge() {
+  const s = $('ageSel'), y = new Date().getFullYear();
+  s.appendChild(new Option('Year', ''));
+  for (let i = y; i >= y - 100; i--) s.appendChild(new Option(String(i), String(i)));
+  $('ageOk').onclick = () => {
+    const v = +s.value; if (!v) { Audio2.sfx('deny'); s.focus(); return; }
+    SAVE.by = v; SAVE.child = (y - v) < 13; persist();
+    $('age').hidden = true; overlays.delete('age'); Audio2.sfx('right');
+    if (!SAVE.seen.tut1) startStage(0, 0); else showSea();
+  };
+})();
+$('playBtn').onclick = () => {
+  Audio2.init(); Audio2.setOpts({ sfx: SAVE.sfx, music: SAVE.music }); Audio2.sfx('tap'); Audio2.play('menu');
+  if (!SAVE.by) { $('age').hidden = false; overlays.add('age'); return; }
+  if (!SAVE.seen.tut1 && !cleared('home')) { startStage(0, 0); return; }
+  showSea();
+};
+
+/* ---------- main loop ---------- */
+let lastTs = 0, acc = 0;
+function frame(ts) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016); lastTs = ts;
+  if (screen !== 'battle' || !B || SIM.on) return;
+  if (!B.paused) {
+    acc += dt * B.speed * B.slow;
+    let n = 0;
+    while (acc >= STEP && n < 10) { update(STEP); acc -= STEP; n++; if (!B) return; }
+    if (n >= 10) acc = 0;
+    tutTick(dt); hintTick(dt);
+  }
+  render();
+  tickUI(dt);
+}
+let hudT = 0, goalSeen = [true, true, true];
+function tickUI(dt) {
+  hudT -= dt;
+  if (hudT <= 0) {
+    hudT = 0.12; UI.hud();
+    const G = goalsNow();
+    G.forEach((ok, i) => { const e = $('g' + i); e.classList.toggle('off', !ok); if (!ok && goalSeen[i]) { e.classList.remove('lost'); void e.offsetWidth; e.classList.add('lost'); } goalSeen[i] = ok; });
+    const left = B.S.par - B.clock, c = $('cClock');
+    $('vClock').textContent = '⏱ ' + fmtTime(left); c.classList.toggle('late', left <= 0); c.classList.toggle('hurry', left > 0 && left < 20);
+  }
+  document.querySelectorAll('.spell').forEach(b => {
+    const id = b.dataset.id;
+    if (id === 'hero') { const h = B.hero; if (!h) return; b.querySelector('.cd').style.setProperty('--p', h.dead ? (h.rt / HERO.respawn * 100) + '%' : '0%'); b.querySelector('.t').textContent = h.dead ? Math.ceil(h.rt) : ''; b.classList.toggle('aim', !!h.sel); return; }
+    const s = B.skills[id]; if (!s) return;
+    b.querySelector('.cd').style.setProperty('--p', (s.cd / s.max * 100) + '%');
+    b.querySelector('.t').textContent = s.cd > 0 ? Math.ceil(s.cd) : '';
+    b.classList.toggle('ready', s.cd <= 0 && B.state === 'wave' && UI.aim !== id);
+  });
+  if (B.boss && !B.boss.dead) { $('bossBar').hidden = false; $('bossFill').style.width = (Math.max(0, B.boss.hp) / B.boss.max * 100) + '%'; } else if (!$('bossBar').hidden) { $('bossBar').hidden = true; $('vWave').hidden = false; }
+  // hand
+  const hd = $('hand');
+  if (UI.handFn) { let p = null; try { p = UI.handFn(); } catch (e) {} if (p) { const bob = Math.abs(Math.sin(performance.now() / 260)) * 12; hd.style.transform = `translate(${p[0] - 18}px,${p[1] + 6 + bob}px)`; hd.style.opacity = 1; hd.hidden = false; } else hd.hidden = true; }
+  else if (UI.handDrag) {
+    const d = UI.handDrag; d.t = (d.t + dt / 1.6) % 1;
+    const a = d.fromFn(), b = d.toFn(), p = clamp((d.t - 0.15) / 0.6, 0, 1), e = p * p * (3 - 2 * p);
+    hd.style.transform = `translate(${lerp(a[0], b[0], e) - 18}px,${lerp(a[1], b[1], e) + 6}px) scale(${d.t < 0.15 ? 1.15 : 1})`;
+    hd.style.opacity = d.t > 0.85 ? (1 - d.t) / 0.15 : 1;
+  }
+  placeMentor();
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  resizeView();
+  window.addEventListener('resize', () => { resizeView(); if (UI.ring) closeRing(); });
+  let done = 0;
+  const first = ['title', 'logo', 'mochi', 'coin', 'heart', 'star'];
+  await Promise.all(first.map(n => loadImg(n).then(() => { done++; $('lbar').style.width = (done / first.length * 100) + '%'; })));
+  CORE.forEach(n => { if (!IMG[n]) loadImg(n); });
+  $('loading').hidden = true;
+  $('tSound').textContent = SAVE.sfx ? '🔊' : '🔇';
+  showTitle();
+  requestAnimationFrame(frame);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && B && screen === 'battle' && !overlays.size && !SIM.on && B.state !== 'won' && B.state !== 'lost') openPause(); });
+window.WWD = { get B() { return B; }, startStage, showSea, SAVE: () => SAVE, update, askWord, UI, TUT, SIM, FXOFF };
+boot();

@@ -1,0 +1,415 @@
+/* Whisker Word Defense v3 — game data: cats, skills, foes, layouts, islands, hazards, stage builder */
+'use strict';
+
+const WORLD_W = 1280, WORLD_H = 720;
+const CEFR = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+/* ---------- Cats ----------
+   Two identical cats of the same rank merge into the next rank (max ★★★★). Each rank has its own look. */
+const RANK_DMG = [1, 2.35, 5.3, 11.8];
+const RANK_RATE = [1, 0.9, 0.82, 0.74];
+const RANK_RANGE = [0, 14, 28, 44];
+
+const CATS = {
+  archer: {
+    name: 'Yarn Archer', cost: 60, color: '#f472b6', role: 'Single', roleIcon: '🎯', air: true, dmgType: 'phys',
+    line: 'Quick yarn shots. Hits flyers.', dmg: 14, rate: 0.8, range: 165,
+    skill3: { name: 'Double Yarn', line: 'Shoots two foes at once.' },
+    masteries: [{ id: 'sniper', name: 'Sniper Purr', icon: '🎯', line: 'Long range. Every 4th shot: CRIT ×4.' }, { id: 'storm', name: 'Yarn Storm', icon: '🌧️', line: 'Every 4s: rains 8 yarn balls.' }]
+  },
+  guard: {
+    name: 'Kitten Guards', cost: 70, color: '#c2410c', role: 'Blocks', roleIcon: '🛡️', air: false, dmgType: 'phys',
+    line: 'Kittens block the road.', dmg: 6, rate: 0.9, range: 120, kittens: [2, 2, 3, 3], kittenHp: [70, 150, 300, 600],
+    skill3: { name: 'Shield Wall', line: 'Kittens take 40% less damage.' },
+    masteries: [{ id: 'knight', name: 'Knight Paws', icon: '⚔️', line: 'Huge HP. Three brave knights.' }, { id: 'ninja', name: 'Ninja Paws', icon: '🥷', line: 'Dodge hits. Throw stars at flyers.' }]
+  },
+  chef: {
+    name: 'Chef Cat', cost: 80, color: '#f59e0b', role: 'Area', roleIcon: '💥', air: false, dmgType: 'phys',
+    line: 'Soup pot splash. Slows foes.', dmg: 20, rate: 1.9, range: 160, splash: 62,
+    skill3: { name: 'Hot Soup', line: 'Soup puddles burn foes.' },
+    masteries: [{ id: 'giant', name: 'Giant Pot', icon: '🍲', line: 'Bigger, harder pots. Knockback.' }, { id: 'freeze', name: 'Freeze Soup', icon: '🧊', line: 'Icy soup freezes foes.' }]
+  },
+  wizard: {
+    name: 'Thunder Wizard', cost: 90, color: '#60a5fa', role: 'Magic', roleIcon: '⚡', air: true, dmgType: 'magic',
+    line: 'Chain lightning. Ignores shells.', dmg: 22, rate: 1.5, range: 150, chains: 3,
+    skill3: { name: 'Static', line: 'Zaps can stun foes.' },
+    masteries: [{ id: 'stormcaller', name: 'Storm Caller', icon: '🌩️', line: 'Every 6s: a giant thunder strike.' }, { id: 'spark', name: 'Spark Wizard', icon: '✨', line: 'Chains to 6 foes, faster.' }]
+  },
+  bell: {
+    name: 'Bell Cat', cost: 70, color: '#fbbf24', role: 'Support', roleIcon: '🔔', air: false, dmgType: 'none',
+    line: 'Cheers up its nearest cats: faster attacks.', range: 0, buff: [0.2, 0.3, 0.4, 0.5], links: [2, 2, 3, 4],
+    skill3: { name: 'Coin Chime', line: 'Cheers 3 cats. Their kills drop +2 coins.' },
+    masteries: [{ id: 'lucky', name: 'Lucky Bell', icon: '🍀', line: '+50% coins. Cheered cats can crit.' }, { id: 'drum', name: 'War Drum', icon: '🥁', line: 'Cheered cats: much faster, stronger.' }]
+  },
+  frost: {
+    name: 'Frost Fairy', cost: 85, color: '#7dd3fc', role: 'Slows', roleIcon: '❄️', air: true, dmgType: 'magic',
+    line: 'Icy shots slow foes down.', dmg: 8, rate: 1.05, range: 150, slow: [0.55, 0.5, 0.45, 0.4],
+    skill3: { name: 'Deep Freeze', line: 'Every 5th shot freezes a foe solid.' },
+    masteries: [{ id: 'blizzard', name: 'Blizzard', icon: '🌨️', line: 'Every 7s: freezes all foes in range.' }, { id: 'shatter', name: 'Ice Shatter', icon: '💎', line: 'Slowed foes take huge damage.' }]
+  },
+  cannon: {
+    name: 'Captain Boom', cost: 110, color: '#b45309', role: 'Big boom', roleIcon: '💣', air: false, dmgType: 'phys',
+    line: 'Slow, heavy, long-range cannon.', dmg: 52, rate: 3.0, range: 240, splash: 72,
+    skill3: { name: 'Shrapnel', line: 'Blasts stun foes for a moment.' },
+    masteries: [{ id: 'mortar', name: 'Mega Mortar', icon: '🚀', line: 'Huge range and blast.' }, { id: 'twin', name: 'Twin Cannons', icon: '💥', line: 'Fires two cannonballs.' }]
+  },
+  ninja: {
+    name: 'Shadow Paw', cost: 100, color: '#6b7280', role: 'Fast', roleIcon: '🥷', air: true, dmgType: 'phys', trueSight: true,
+    line: 'Very fast stars. Never misses sneaky foes.', dmg: 9, rate: 0.36, range: 135,
+    skill3: { name: 'Backstab', line: 'Triple damage to stunned or slowed foes.' },
+    masteries: [{ id: 'shadow', name: 'Shadow Clone', icon: '👥', line: 'Throws at two foes at once.' }, { id: 'poison', name: 'Poison Star', icon: '☠️', line: 'Stars poison foes over time.' }]
+  },
+  rock: {
+    name: 'Rockstar Cat', cost: 105, color: '#a855f7', role: 'Sound wave', roleIcon: '🎸', air: true, dmgType: 'magic',
+    line: 'Loud chords hit every foe around.', dmg: 15, rate: 1.6, range: 130,
+    skill3: { name: 'Power Chord', line: 'Every 4th chord stuns foes.' },
+    masteries: [{ id: 'metal', name: 'Heavy Metal', icon: '🤘', line: 'Much louder. Pushes foes back.' }, { id: 'lullaby', name: 'Lullaby', icon: '🎵', line: 'Chords slow foes a lot.' }]
+  },
+  fortune: {
+    name: 'Fortune Cat', cost: 90, color: '#eab308', role: 'Coins', roleIcon: '🪙', air: true, dmgType: 'phys',
+    line: 'Waves in free coins every few seconds.', dmg: 8, rate: 1.3, range: 140, income: [5, 9, 15, 24], incomeT: 9,
+    skill3: { name: 'Lucky Paw', line: 'Foes it hits drop +40% coins.' },
+    masteries: [{ id: 'jackpot', name: 'Jackpot', icon: '🎰', line: 'Sometimes: a huge coin shower.' }, { id: 'banker', name: 'Cat Bank', icon: '🏦', line: 'Each round: +8% of your coins.' }]
+  },
+  astro: {
+    name: 'Astro Cat', cost: 130, color: '#22d3ee', role: 'Laser', roleIcon: '🚀', air: true, dmgType: 'magic',
+    line: 'Laser grows stronger on one target. Boss killer.', dmg: 6, rate: 0.2, range: 185, ramp: 3.5,
+    skill3: { name: 'Overheat', line: 'Laser ramps up much higher.' },
+    masteries: [{ id: 'orbital', name: 'Orbital Strike', icon: '🛰️', line: 'Every 9s: blasts the strongest foe.' }, { id: 'prism', name: 'Prism Beam', icon: '🔺', line: 'Beam splits to two more foes.' }]
+  },
+  dragon: {
+    name: 'Ember Dragon Cat', cost: 150, color: '#ef4444', role: 'Fire', roleIcon: '🔥', air: true, dmgType: 'magic',
+    line: 'Breathes fire on every foe in front.', dmg: 9, rate: 0.3, range: 125,
+    skill3: { name: 'Wildfire', line: 'Burning foes spread fire when they pop.' },
+    masteries: [{ id: 'inferno', name: 'Inferno', icon: '🌋', line: 'Wider, hotter flames.' }, { id: 'phoenix', name: 'Phoenix Wave', icon: '🦅', line: 'Every 10s: a wave of fire down the road.' }]
+  }
+};
+const CAT_ORDER = ['archer', 'guard', 'chef', 'wizard', 'bell', 'frost', 'cannon', 'ninja', 'rock', 'fortune', 'astro', 'dragon'];
+const catImg = (t, rank = 0) => t + (rank + 1);
+
+const HERO = { name: 'Captain Whiskers', img: 'hero', hp: 420, dmg: 24, rate: 0.8, speed: 125, line: 'Tap him, then tap the road.', pounceCd: 9, pounceDmg: 90, respawn: 12 };
+
+/* ---------- Skills (pick up to 3 per game). An English answer turns each into its MEGA version. ---------- */
+const SKILLS = {
+  meteor:  { name: 'Meteor', img: 'meteor', cd: 70, aim: true, line: 'Tap the road: a big boom.', mega: 'Three meteors that burn.' },
+  nap:     { name: 'Nap Time', img: 'moon', cd: 95, line: 'All foes fall asleep.', mega: 'Longer nap, extra damage.' },
+  catnip:  { name: 'Catnip Party', img: 'i_catnip', cd: 80, line: 'All cats attack 60% faster.', mega: 'Lasts twice as long.' },
+  yarn:    { name: 'Sticky Yarn', img: 'i_web', cd: 55, aim: true, line: 'Tap the road: a web that slows.', mega: 'Bigger web that holds foes.' },
+  rush:    { name: 'Kitten Rush', img: 'i_horn', cd: 75, line: 'Brave kittens charge up the road.', mega: 'Twice as many kittens.' },
+  tornado: { name: 'Whirlwind', img: 'i_tornado', cd: 80, aim: true, line: 'Tap the road: blows foes back.', mega: 'Bigger, and it hurts.' },
+  fish:    { name: 'Lucky Fish', img: 'i_fish', cd: 90, line: 'Double coins for a while.', mega: 'Lasts much longer.' },
+  thunder: { name: 'Thunder Purr', img: 'i_storm', cd: 85, line: 'Zaps and stuns every foe.', mega: 'Harder zap, longer stun.' }
+};
+const SKILL_ORDER = ['meteor', 'nap', 'catnip', 'yarn', 'rush', 'tornado', 'fish', 'thunder'];
+
+/* ---------- Unlocks: by clearing stages, beating island bosses, or collecting stars ---------- */
+const UNLOCKS = [
+  { k: 'cat', id: 'archer' }, { k: 'cat', id: 'guard' },
+  { k: 'cat', id: 'chef', clear: ['home', 1] },
+  { k: 'cat', id: 'wizard', clear: ['home', 2] }, { k: 'skill', id: 'meteor', clear: ['home', 2] },
+  { k: 'hero', id: 'hero', clear: ['home', 3] }, { k: 'cat', id: 'bell', clear: ['home', 3] }, { k: 'skill', id: 'nap', clear: ['home', 3] },
+  { k: 'skill', id: 'catnip', clear: ['home', 4] },
+  { k: 'cat', id: 'frost', stars: 10 }, { k: 'skill', id: 'yarn', stars: 16 }, { k: 'skill', id: 'rush', stars: 24 },
+  { k: 'skill', id: 'tornado', stars: 32 }, { k: 'cat', id: 'fortune', stars: 40 }, { k: 'skill', id: 'thunder', stars: 50 }, { k: 'cat', id: 'dragon', stars: 70 },
+  { k: 'cat', id: 'cannon', clear: ['energy', 2] }, { k: 'cat', id: 'ninja', clear: ['environment', 2] }, { k: 'cat', id: 'rock', clear: ['geography', 2] },
+  { k: 'skill', id: 'fish', clear: ['biology', 2] }, { k: 'cat', id: 'astro', clear: ['technology', 2] }
+];
+
+/* ---------- Foes ----------
+   w = threat weight used by the round builder. Ability flags:
+   split [type,n] · armor · fly · heal{amt,r,cd} · burrow · hits (absorbs n hits) + recharge · aura{r,mul} haste · balloon · phase{cd,dur}
+   dodge p · bomb{r} · rage · curl{cd,dur} · leap · evade · net · regen · blink{cd,dist} · mres · dash{cd,dur,mul} */
+const FOES = {
+  mouse:       { name: 'Sneaky Mouse', img: 'mouse', hp: 40, speed: 62, coin: 4, size: 52, atk: 5, lives: 1, w: 1, line: 'Fast and cheeky.' },
+  slime:       { name: 'Jelly Slime', img: 'slime', hp: 78, speed: 36, coin: 6, size: 50, atk: 7, lives: 1, w: 2.4, split: ['slimelet', 2], line: 'Splits in two!', tip: '💥 Use area cats' },
+  slimelet:    { name: 'Mini Slime', img: 'slime', hp: 26, speed: 52, coin: 2, size: 30, atk: 3, lives: 1, w: 0.6, line: '' },
+  beetle:      { name: 'Shell Beetle', img: 'beetle', hp: 135, speed: 30, coin: 9, size: 64, atk: 10, lives: 2, w: 3.6, armor: 0.6, line: 'Hard shell. Use magic!', tip: '⚡ Use magic' },
+  crow:        { name: 'Sky Crow', img: 'crow', hp: 56, speed: 78, coin: 8, size: 58, atk: 0, lives: 1, w: 2.7, fly: true, line: 'Flies over guards.', tip: '🎯 Needs cats that hit flyers' },
+  moth:        { name: 'Healer Moth', img: 'moth', hp: 84, speed: 44, coin: 9, size: 58, atk: 0, lives: 1, w: 2.8, fly: true, heal: { amt: 12, r: 110, cd: 2 }, line: 'Heals friends. Hit it first!', tip: '🎯 Pop it first' },
+  gold:        { name: 'Golden Mouse', img: 'goldmouse', hp: 70, speed: 100, coin: 40, size: 50, atk: 0, lives: 0, w: 0, line: 'Catch it for big coins!' },
+  shrew:       { name: 'Digger Shrew', img: 'shrew', hp: 62, speed: 56, coin: 6, size: 54, atk: 5, lives: 1, w: 1.9, burrow: true, line: 'Digs underground after the first hit!', tip: '🕳️ Hit it hard, or wait for it to pop up' },
+  bubblemouse: { name: 'Bubble Mouse', img: 'bubblemouse', bare: 'mouse', bareSize: 52, hp: 46, speed: 56, coin: 6, size: 62, atk: 5, lives: 1, w: 1.8, hits: 3, line: 'Its bubble blocks 3 hits.', tip: '🎯 Fast cats pop bubbles' },
+  drummer:     { name: 'Drummer Mouse', img: 'drummer', hp: 95, speed: 46, coin: 9, size: 58, atk: 6, lives: 1, w: 2.8, aura: { r: 125, mul: 1.35 }, line: 'Its drum makes friends run faster.', tip: '🥁 Stop the drummer first' },
+  /* home mid-boss + bosses */
+  chub:        { name: 'Sergeant Chub', img: 'chub', hpK: 1, speed: 24, coin: 45, size: 98, atk: 22, lives: 5, armor: 0.3, mid: true, line: 'Pot helmet. Shouts mice into a run!' },
+  bigcheese:   { name: 'Big Cheese', img: 'bigcheese', hpK: 1, speed: 22, coin: 80, size: 120, atk: 30, lives: 10, boss: true, line: 'Cracks open… into mice!' },
+  puddle:      { name: 'Professor Puddle', img: 'puddle', hpK: 0.62, speed: 22, coin: 60, size: 118, atk: 30, lives: 10, boss: true, split: ['puddle2', 2], line: 'Splits again and again!' },
+  puddle2:     { name: 'Puddle Jr', img: 'puddle', hpK: 0.2, speed: 30, coin: 20, size: 78, atk: 15, lives: 4, split: ['puddle3', 3], sub: true, line: '' },
+  puddle3:     { name: 'Tiny Puddle', img: 'puddle', hpK: 0.06, speed: 44, coin: 6, size: 44, atk: 6, lives: 1, sub: true, line: '' },
+  shellda:     { name: 'Shellda', img: 'shellda', hpK: 0.9, speed: 19, coin: 120, size: 130, atk: 40, lives: 12, boss: true, armor: 0.6, line: 'Shell Up! Only magic hurts her then.' },
+  caw:         { name: 'Captain Caw', img: 'caw', hpK: 0.8, speed: 34, coin: 140, size: 140, atk: 0, lives: 12, boss: true, fly: true, line: 'Swoops and makes cats dizzy!' },
+  dusty:       { name: 'Duchess Dusty', img: 'dusty', hpK: 0.85, speed: 24, coin: 160, size: 150, atk: 0, lives: 14, boss: true, fly: true, line: 'Dust slows cats. Heals friends.' },
+  king:        { name: 'Grumble King', img: 'king', hpK: 1.1, speed: 18, coin: 300, size: 150, atk: 60, lives: 20, boss: true, line: 'Stomps! Shields break with English!' },
+  /* Energy */
+  sparkrat:    { name: 'Spark Rat', img: 'sparkrat', hp: 44, speed: 58, coin: 5, size: 50, atk: 4, lives: 1, w: 1.7, dash: { cd: 3.4, dur: 0.9, mul: 2.8 }, line: 'Zooms forward in sudden dashes!', tip: '❄️ Slow it or block it' },
+  oilblob:     { name: 'Oil Blob', img: 'oilblob', hp: 88, speed: 34, coin: 7, size: 54, atk: 7, lives: 1, w: 2.6, split: ['oildrop', 2], slowImmune: true, line: 'Too slippery to slow. Splits!', tip: '💥 Use area cats' },
+  oildrop:     { name: 'Oil Drop', img: 'oildrop', hp: 28, speed: 56, coin: 2, size: 30, atk: 3, lives: 1, w: 0.6, slowImmune: true, line: '' },
+  batterybug:  { name: 'Battery Bug', img: 'batterybug', bare: 'batterybare', bareSize: 58, hp: 70, speed: 40, coin: 8, size: 60, atk: 6, lives: 1, w: 2.7, hits: 4, recharge: 7, line: 'Shield blocks 4 hits, then recharges.', tip: '🎯 Fast cats break shields' },
+  balloonmouse:{ name: 'Balloon Mouse', img: 'balloonmouse', bare: 'mouse', hp: 50, speed: 52, coin: 6, size: 84, bareSize: 52, atk: 5, lives: 1, w: 1.9, balloon: true, line: 'Floats over guards until you pop it.', tip: '🎈 Pop it with cats that hit flyers' },
+  dynamo:      { name: 'Dynamo Hamster', img: 'dynamo', hpK: 1, speed: 26, coin: 50, size: 100, atk: 20, lives: 5, mid: true, line: 'Charges up, then ZAP: cats freeze!' },
+  blackout:    { name: 'Baron Blackout', img: 'blackout', hpK: 1, speed: 20, coin: 150, size: 135, atk: 35, lives: 12, boss: true, line: 'Turns the lights off. Cats see less!' },
+  /* Environment */
+  litterbug:   { name: 'Litter Bug', img: 'litterbug', hp: 120, speed: 32, coin: 8, size: 58, atk: 9, lives: 1, w: 3.0, armor: 0.5, line: 'A tin-can shell. Use magic!', tip: '⚡ Use magic' },
+  smogpuff:    { name: 'Smog Puff', img: 'smogpuff', hp: 60, speed: 44, coin: 7, size: 56, atk: 0, lives: 1, w: 2.2, phase: { cd: 4.5, dur: 2 }, line: 'Turns into gas: yarn flies through!', tip: '⚡ Magic still hits gas' },
+  bagghost:    { name: 'Bag Ghost', img: 'bagghost', hp: 52, speed: 66, coin: 7, size: 58, atk: 0, lives: 1, w: 2.5, fly: true, dodge: 0.3, line: 'Flutters about. Shots often miss.', tip: '⚡ Magic never misses' },
+  aciddrop:    { name: 'Acid Drop', img: 'aciddrop', hp: 58, speed: 50, coin: 6, size: 46, atk: 6, lives: 1, w: 1.9, bomb: { r: 105 }, line: 'Pops into acid: nearby cats slow down!', tip: '🎯 Pop it far from your cats' },
+  trashtitan:  { name: 'Trash Titan', img: 'trashtitan', hpK: 1, speed: 22, coin: 55, size: 112, atk: 26, lives: 6, armor: 0.35, mid: true, line: 'Drops Litter Bugs as it breaks.' },
+  smogsworth:  { name: 'Lord Smogsworth', img: 'smogsworth', hpK: 1, speed: 20, coin: 150, size: 130, atk: 35, lives: 12, boss: true, line: 'His smog cloud shrinks cat range.' },
+  /* Geography */
+  lavapup:     { name: 'Lava Pup', img: 'lavapup', hp: 66, speed: 48, coin: 6, size: 50, atk: 8, lives: 1, w: 2.0, rage: true, line: 'The more it hurts, the faster it runs!', tip: '💥 Finish it quickly' },
+  boulder:     { name: 'Boulder Roller', img: 'boulder', hp: 150, speed: 28, coin: 10, size: 62, atk: 10, lives: 2, w: 3.8, curl: { cd: 6, dur: 2.2 }, line: 'Curls up and rolls. Only magic hurts it then.', tip: '⚡ Use magic' },
+  geyserfrog:  { name: 'Geyser Frog', img: 'geyserfrog', hp: 60, speed: 54, coin: 6, size: 50, atk: 0, lives: 1, w: 1.9, leap: true, line: 'Hops right over your guards!', tip: '🎯 Guards can’t stop it' },
+  stormgull:   { name: 'Storm Gull', img: 'stormgull', hp: 50, speed: 84, coin: 8, size: 60, atk: 0, lives: 1, w: 2.8, fly: true, evade: true, line: 'Dodges the very first shot.', tip: '🎯 Needs cats that hit flyers' },
+  rumbly:      { name: 'Old Rumbly', img: 'rumbly', hpK: 1, speed: 20, coin: 55, size: 112, atk: 24, lives: 6, armor: 0.45, mid: true, line: 'Lobs lava bombs that stun your cats.' },
+  quake:       { name: 'Queen Quake', img: 'quake', hpK: 1, speed: 22, coin: 150, size: 125, atk: 35, lives: 12, boss: true, line: 'Digs under your cats. Shakes the ground!' },
+  /* Biology */
+  pollenbee:   { name: 'Pollen Bee', img: 'pollenbee', hp: 26, speed: 86, coin: 4, size: 40, atk: 0, lives: 1, w: 1.4, fly: true, line: 'A fast, buzzing swarm.', tip: '🎸 Use cats that hit many flyers' },
+  shroom:      { name: 'Spore Shroom', img: 'shroom', hp: 80, speed: 40, coin: 8, size: 56, atk: 5, lives: 1, w: 2.6, heal: { amt: 10, r: 110, cd: 2 }, line: 'Its spores heal friends.', tip: '🎯 Pop it first' },
+  amoeba:      { name: 'Amoeba', img: 'amoeba', hp: 84, speed: 36, coin: 6, size: 56, atk: 6, lives: 1, w: 2.8, split: ['amoebit', 3], line: 'Splits into three!', tip: '💥 Use area cats' },
+  amoebit:     { name: 'Mini Amoeba', img: 'amoebit', hp: 24, speed: 54, coin: 2, size: 30, atk: 3, lives: 1, w: 0.6, line: '' },
+  snapper:     { name: 'Snapper Sprout', img: 'snapper', hp: 110, speed: 36, coin: 9, size: 62, atk: 12, lives: 1, w: 3.0, net: true, regen: 0.04, line: 'Bites back: the first cat to hit it gets dizzy.', tip: '🛡️ Let guards hit it first' },
+  baroness:    { name: 'Bumble Baroness', img: 'baroness', hpK: 0.85, speed: 30, coin: 55, size: 105, atk: 0, lives: 6, fly: true, mid: true, line: 'A flying hive. Bees pour out!' },
+  mutagen:     { name: 'Dr. Mutagen', img: 'mutagen', hpK: 1, speed: 21, coin: 150, size: 125, atk: 35, lives: 12, boss: true, line: 'His potions make foes grow!' },
+  /* Technology */
+  robomouse:   { name: 'Robo-Mouse', img: 'robomouse', bare: 'robobare', bareSize: 54, hp: 52, speed: 56, coin: 6, size: 62, atk: 5, lives: 1, w: 1.9, hits: 3, line: 'Its dome blocks 3 hits.', tip: '🎯 Fast cats break domes' },
+  robobare:    { name: 'Mini Bot', img: 'robobare', hp: 34, speed: 60, coin: 2, size: 40, atk: 4, lives: 1, w: 0.7, line: '' },
+  glitchbug:   { name: 'Glitch Bug', img: 'glitchbug', hp: 58, speed: 46, coin: 7, size: 52, atk: 5, lives: 1, w: 2.2, blink: { cd: 3.2, dist: 70 }, line: 'Blinks forward along the road!', tip: '❄️ Slow it down' },
+  dronefly:    { name: 'Drone Fly', img: 'dronefly', hp: 54, speed: 74, coin: 8, size: 54, atk: 0, lives: 1, w: 2.7, fly: true, mres: 0.5, line: 'Flies. Magic only half works.', tip: '🎯 Use yarn and stars' },
+  trojan:      { name: 'Trojan Cart', img: 'trojan', hp: 170, speed: 26, coin: 10, size: 76, atk: 10, lives: 2, w: 4.2, armor: 0.3, split: ['robobare', 4], line: 'Break it and four bots jump out!', tip: '💥 Area cats for the bots' },
+  mecha:       { name: 'Mecha Hamster', img: 'mecha', hpK: 1, speed: 24, coin: 55, size: 108, atk: 28, lives: 6, armor: 0.4, mid: true, line: 'Rocket punch! One cat gets stunned.' },
+  cheddar:     { name: 'Cheddar-9000', img: 'cheddar', hpK: 1, speed: 20, coin: 150, size: 135, atk: 35, lives: 12, boss: true, line: 'Hacks your cats and speeds up bots.' }
+};
+
+/* ---------- Layouts: hand-designed roads, build spots and shortcut tunnels ---------- */
+const LAYOUTS = {
+  s:       { paths: [[[-60, 200], [360, 200], [360, 500], [760, 500], [760, 250], [1090, 250], [1090, 470], [1215, 470]]], pads: [[270, 290], [450, 410], [670, 410], [850, 340], [1000, 340], [560, 590], [925, 160]], tunnels: [[[360, 330], [760, 380]]] },
+  fork:    { paths: [[[-60, 150], [300, 150], [300, 360], [620, 360], [620, 150], [940, 150], [940, 440], [1215, 440]], [[-60, 590], [300, 590], [300, 360], [620, 360], [620, 150], [940, 150], [940, 440], [1215, 440]]], pads: [[210, 255], [210, 475], [390, 270], [390, 450], [530, 270], [530, 450], [710, 240], [850, 240], [1030, 350]], tunnels: [[[460, 360], [940, 300]]] },
+  hairpin: { paths: [[[-60, 600], [250, 600], [250, 150], [560, 150], [560, 590], [870, 590], [870, 160], [1215, 160]]], pads: [[160, 510], [340, 240], [470, 240], [405, 420], [650, 500], [780, 500], [715, 330], [960, 250], [960, 420]], tunnels: [[[560, 400], [870, 420]]] },
+  spiral:  { paths: [[[-60, 370], [230, 370], [230, 120], [1050, 120], [1050, 600], [430, 600], [430, 370], [790, 370]]], pads: [[140, 250], [320, 215], [640, 245], [940, 230], [920, 380], [940, 500], [740, 490], [520, 485], [330, 480]], tunnels: [[[850, 120], [850, 600]]] },
+  cross:   { paths: [[[-60, 300], [840, 300], [840, 570], [420, 570], [420, 110], [1080, 110], [1080, 430], [1215, 430]]], pads: [[330, 210], [330, 390], [510, 205], [510, 400], [680, 205], [720, 435], [930, 205], [930, 480], [990, 330]], tunnels: [[[840, 440], [420, 440]]] },
+  twin:    { paths: [[[-60, 170], [380, 170], [380, 280], [700, 280], [700, 170], [1010, 170], [1010, 365], [1215, 365]], [[-60, 570], [380, 570], [380, 460], [700, 460], [700, 570], [1010, 570], [1010, 365], [1215, 365]]], pads: [[290, 265], [290, 475], [540, 185], [540, 370], [540, 555], [790, 265], [790, 475], [920, 365], [1100, 270], [1100, 460]], tunnels: [[[250, 170], [850, 170]], [[250, 570], [850, 570]]] },
+  diamond: { paths: [[[-60, 130], [330, 130], [560, 360], [330, 590], [760, 590], [990, 360], [760, 130], [1215, 130]]], pads: [[190, 225], [430, 360], [270, 470], [660, 250], [640, 480], [860, 360], [990, 225], [1120, 225]], tunnels: [[[445, 475], [875, 475]]] },
+  gates:   { paths: [[[-60, 360], [380, 360], [380, 220], [700, 220], [700, 360], [860, 360], [860, 480], [1040, 480], [1040, 300], [1215, 300]], [[480, -60], [480, 220], [700, 220], [700, 360], [860, 360], [860, 480], [1040, 480], [1040, 300], [1215, 300]], [[300, 780], [300, 560], [700, 560], [700, 360], [860, 360], [860, 480], [1040, 480], [1040, 300], [1215, 300]]], pads: [[190, 470], [290, 265], [390, 125], [430, 465], [620, 315], [610, 455], [780, 270], [780, 470], [950, 390], [1130, 400]], tunnels: [[[250, 360], [700, 300]]] },
+  rows:    { paths: [[[-60, 540], [1040, 540], [1040, 345], [240, 345], [240, 150], [1215, 150]]], pads: [[400, 442], [640, 442], [880, 442], [400, 247], [640, 247], [880, 247], [1130, 442], [150, 247], [1130, 250], [300, 635]], tunnels: [[[700, 540], [700, 345]]] },
+  loop:    { paths: [[[-60, 360], [260, 360], [260, 200], [760, 200], [760, 360], [960, 360], [960, 230], [1215, 230]], [[-60, 360], [260, 360], [260, 520], [760, 520], [760, 360], [960, 360], [960, 230], [1215, 230]]], pads: [[170, 270], [170, 450], [350, 290], [350, 430], [510, 360], [670, 290], [670, 430], [860, 270], [860, 450], [1050, 320]], tunnels: [[[150, 360], [760, 300]]] },
+  pincer:  { paths: [[[-60, 150], [250, 150], [250, 560], [470, 560], [470, 260], [640, 260]], [[1340, 150], [1030, 150], [1030, 560], [810, 560], [810, 260], [640, 260]]], pads: [[150, 250], [360, 300], [360, 450], [560, 355], [640, 480], [720, 355], [920, 300], [920, 450], [1130, 250]], tunnels: [[[250, 400], [470, 500]], [[1030, 400], [810, 500]]] },
+  stairs:  { paths: [[[-60, 600], [260, 600], [260, 460], [480, 460], [480, 320], [700, 320], [700, 180], [920, 180], [920, 400], [1215, 400]]], pads: [[170, 510], [350, 550], [390, 370], [570, 410], [610, 230], [790, 270], [1010, 300], [1010, 490]], tunnels: [[[370, 460], [700, 250]]] }
+};
+function layoutOf(name, mirror) {
+  const L = LAYOUTS[name];
+  if (!mirror) return L;
+  const mx = p => [WORLD_W - p[0], p[1]];
+  return { paths: L.paths.map(P => P.map(mx)), pads: L.pads.map(mx), tunnels: L.tunnels.map(t => t.map(mx)) };
+}
+
+/* ---------- Island hazards: answer right to stop them ---------- */
+const HAZARDS = {
+  rain:      { name: 'Rain Shower', icon: '🌧️', ask: 'Stop the rain!', bad: 'Wet paws! Cats attack slower.', fx: 'catSlow', v: 0.65, dur: 8, tint: 'rgba(96,165,250,.16)' },
+  catnap:    { name: 'Catnap Time', icon: '😴', ask: 'Keep the cats awake!', bad: 'Three cats fell asleep!', fx: 'sleepCats', n: 3, dur: 6 },
+  cheese:    { name: 'Cheese Smell', icon: '🧀', ask: 'Close the cheese jar!', bad: 'Mice smell cheese. They run!', fx: 'foeHaste', v: 1.4, dur: 7 },
+  blackout:  { name: 'Blackout', icon: '🔌', ask: 'Keep the lights on!', bad: 'Lights out! Cats can’t see far.', fx: 'dark', v: 0.6, dur: 9 },
+  oilspill:  { name: 'Oil Spill', icon: '🛢️', ask: 'Stop the oil leak!', bad: 'Slippery road! Foes slide faster.', fx: 'foeHaste', v: 1.45, dur: 8, tint: 'rgba(30,20,40,.18)' },
+  surge:     { name: 'Power Surge', icon: '⚡', ask: 'Switch off the surge!', bad: 'Every foe gets a power shield!', fx: 'foeShield', n: 3 },
+  heatwave:  { name: 'Heatwave', icon: '🥵', ask: 'Cool things down!', bad: 'Too hot! Cats attack slower.', fx: 'catSlow', v: 0.6, dur: 9, tint: 'rgba(251,146,60,.18)' },
+  smog:      { name: 'Smog Cloud', icon: '🌫️', ask: 'Blow the smog away!', bad: 'Thick smog! Cats can’t see far.', fx: 'fog', v: 0.65, dur: 9 },
+  acidrain:  { name: 'Acid Rain', icon: '☔', ask: 'Stop the acid rain!', bad: 'Kittens and the Captain are hurt!', fx: 'hurtUnits', v: 0.6, tint: 'rgba(163,230,53,.16)', dur: 4 },
+  quakeH:    { name: 'Earthquake', icon: '🌋', ask: 'Calm the ground!', bad: 'The ground shakes. Cats are dizzy!', fx: 'dizzyAll', dur: 3.5 },
+  eruption:  { name: 'Eruption', icon: '☄️', ask: 'Plug the volcano!', bad: 'Lava bombs! Three cats are stuck.', fx: 'freezeCats', n: 3, dur: 6, look: 'lava' },
+  flood:     { name: 'Flash Flood', icon: '🌊', ask: 'Hold back the flood!', bad: 'The flood carries foes forward!', fx: 'foeHaste', v: 1.5, dur: 7, tint: 'rgba(56,189,248,.2)' },
+  pollen:    { name: 'Pollen Cloud', icon: '🤧', ask: 'Clear the pollen!', bad: 'Achoo! Four cats can’t stop sneezing.', fx: 'dizzyCats', n: 4, dur: 5, tint: 'rgba(253,224,71,.14)' },
+  mutation:  { name: 'Mutation', icon: '🧬', ask: 'Stop the mutation!', bad: 'Foes mutate: bigger and tougher!', fx: 'grow', v: 1.4 },
+  spores:    { name: 'Spore Bloom', icon: '🍄', ask: 'Stop the spores!', bad: 'Spores heal every foe!', fx: 'healAll', v: 0.5 },
+  glitch:    { name: 'Robot Glitch', icon: '👾', ask: 'Fix the glitch!', bad: 'Three cats are glitched!', fx: 'freezeCats', n: 3, dur: 6, look: 'glitch' },
+  virus:     { name: 'Coin Virus', icon: '🦠', ask: 'Stop the virus!', bad: 'The virus ate some coins!', fx: 'coins', v: 0.25 },
+  overclock: { name: 'Overclock', icon: '⏩', ask: 'Cool the machines!', bad: 'Overclocked! Foes move much faster.', fx: 'foeHaste', v: 1.6, dur: 6 }
+};
+
+/* ---------- Islands ----------
+   Home has 6 maps (one per stage). Topic islands have 2 maps (A: stages 1–3, B: stages 4–6). */
+const ISLANDS = [
+  { id: 'home', name: 'Whisker Home', topic: 'Everyday English', icon: 'isl_home', color: '#f97316',
+    maps: [{ map: 'h1', layout: 's', name: 'Sunny Flower Garden', ambient: 'petal', music: 'battle' }, { map: 'h2', layout: 'fork', name: 'Apple Orchard', ambient: 'leaf', music: 'battle' },
+      { map: 'h3', layout: 'hairpin', name: 'Windy Green Cliffs', ambient: 'wind', music: 'battle' }, { map: 'h4', layout: 'spiral', name: 'Firefly Swamp', ambient: 'bubble', music: 'night' },
+      { map: 'h5', layout: 'cross', name: 'Night Market', ambient: 'firefly', music: 'night' }, { map: 'h6', layout: 'gates', name: 'Grumble Castle', ambient: 'ember', music: 'night' }],
+    pools: [['mouse', 'shrew'], ['mouse', 'slime', 'shrew'], ['mouse', 'shrew', 'beetle', 'bubblemouse', 'slime'], ['mouse', 'crow', 'bubblemouse', 'drummer', 'beetle', 'shrew'],
+      ['mouse', 'moth', 'drummer', 'crow', 'beetle', 'bubblemouse', 'slime'], ['mouse', 'beetle', 'crow', 'moth', 'drummer', 'shrew', 'bubblemouse', 'slime']],
+    mid: 'chub', bosses: ['bigcheese', 'puddle', 'shellda', 'caw', 'dusty', 'king'], hazards: ['rain', 'catnap', 'cheese'] },
+  { id: 'energy', name: 'Sparky Isle', topic: 'Energy', icon: 'isl_energy', color: '#eab308', music: 'm_energy',
+    maps: [{ map: 'energyA', layout: 'rows', mirror: true, name: 'Windmill Park', ambient: 'petal' }, { map: 'energyB', layout: 'twin', name: 'Night Power Station', ambient: 'spark' }],
+    foes: ['sparkrat', 'oilblob', 'balloonmouse', 'batterybug'], mid: 'dynamo', boss: 'blackout', hazards: ['blackout', 'oilspill', 'surge'] },
+  { id: 'environment', name: 'Green Leaf Isle', topic: 'Environment', icon: 'isl_environment', color: '#22c55e', music: 'm_environment',
+    maps: [{ map: 'environmentA', layout: 's', mirror: true, name: 'Clean-up Park', ambient: 'leaf' }, { map: 'environmentB', layout: 'loop', name: 'Smoggy Wasteland', ambient: 'smog' }],
+    foes: ['aciddrop', 'litterbug', 'bagghost', 'smogpuff'], mid: 'trashtitan', boss: 'smogsworth', hazards: ['heatwave', 'smog', 'acidrain'] },
+  { id: 'geography', name: 'Rumble Peak Isle', topic: 'Geography', icon: 'isl_geography', color: '#f97316', music: 'm_geography',
+    maps: [{ map: 'geographyA', layout: 'stairs', name: 'Mountain Valley', ambient: 'wind' }, { map: 'geographyB', layout: 'diamond', name: 'Volcano Fields', ambient: 'ember' }],
+    foes: ['lavapup', 'geyserfrog', 'stormgull', 'boulder'], mid: 'rumbly', boss: 'quake', hazards: ['quakeH', 'eruption', 'flood'] },
+  { id: 'biology', name: 'Bloom Lab Isle', topic: 'Biology', icon: 'isl_biology', color: '#ec4899', music: 'm_biology',
+    maps: [{ map: 'biologyA', layout: 'hairpin', mirror: true, name: 'Jungle Garden', ambient: 'petal' }, { map: 'biologyB', layout: 'pincer', name: 'Inside a Cell', ambient: 'bubble' }],
+    foes: ['pollenbee', 'amoeba', 'shroom', 'snapper'], mid: 'baroness', boss: 'mutagen', hazards: ['pollen', 'mutation', 'spores'] },
+  { id: 'technology', name: 'Robo Bay Isle', topic: 'Technology', icon: 'isl_technology', color: '#06b6d4', music: 'm_technology',
+    maps: [{ map: 'technologyA', layout: 'fork', mirror: true, name: 'Tech Campus', ambient: 'spark' }, { map: 'technologyB', layout: 'cross', mirror: true, name: 'Circuit City', ambient: 'firefly' }],
+    foes: ['robomouse', 'glitchbug', 'dronefly', 'trojan'], mid: 'mecha', boss: 'cheddar', hazards: ['glitch', 'virus', 'overclock'] }
+];
+/* islands still being painted (shown as "coming soon" on the sea map) */
+const COMING = [['Urban Development', 'isl_urban'], ['Architecture', 'isl_architecture'], ['Agriculture', 'isl_agriculture'], ['Psychology', 'isl_psychology'], ['Economics', 'isl_economics'], ['Archaeology', 'isl_archaeology'],
+  ['Space', 'isl_space'], ['Manufacturing', 'isl_manufacturing'], ['Biodiversity', 'isl_biodiversity'], ['Human Health', 'isl_health'], ['Art', 'isl_art'], ['Crime', 'isl_crime']];
+const CAMEOS = ['bigcheese', 'shellda', 'caw', 'dusty', 'puddle'];
+/* foes a boss can call in (so their pictures are loaded with the stage) */
+const SUMMONS = { chub: ['mouse'], bigcheese: ['mouse'], king: ['mouse'], caw: ['crow'], blackout: ['sparkrat'], trashtitan: ['litterbug'], smogsworth: ['smogpuff'], quake: ['shrew'],
+  baroness: ['pollenbee'], mutagen: ['amoeba'], cheddar: ['robobare'], shrew: ['mound'], gold: [] };
+
+/* ---------- Stage builder (deterministic: every stage is designed once, not rolled each game) ---------- */
+const ROUNDS = [8, 10, 12, 14, 16, 18];
+const MID_AT = [[], [4], [5], [4, 9], [5, 10], [5, 11]];
+const START_COINS = [170, 220, 250, 280, 310, 340];
+const HAZ_N = [1, 1, 2, 2, 3, 3], SC_N = [0, 0, 2, 3, 4, 5];
+const BUD0 = [4, 8, 11, 14, 17, 20], BUDG = [1.7, 2.3, 2.6, 2.9, 3.1, 3.3];
+/* foe toughness: a first guess per stage level, and each boss's health */
+const HPM = [1, 1.6, 2.0, 2.4, 2.9, 3.5];
+const FINAL_HP = [1000, 2300, 3700, 5400, 7600, 10500];
+/* every stage was tuned on its own with a robot player.
+   hp: foe toughness for each round · boss, mid: boss and mid-boss health · par: the time goal in seconds */
+/*TUNE-BEGIN*/
+const TUNE = {
+  home: [
+    { hp: [1, 1.1, 1.5, 2.1, 3, 4.2, 5.6, 7], boss: 2800, mid: [1230, 1970], par: 350 },
+    { hp: [1.67, 1.76, 2.09, 2.81, 3.79, 4.63, 5.15, 6.46, 8.14, 9.58], boss: 5370, mid: [760, 1210], par: 360 },
+    { hp: [2.12, 2.38, 2.78, 2.94, 3.46, 4.41, 5.62, 7.28, 9.69, 13, 16.7, 20.4], boss: 14280, mid: [860, 1080], par: 560 },
+    { hp: [3.88, 3.92, 4.3, 6.01, 7.96, 8.78, 9.51, 10.6, 12.4, 17.3, 23.6, 27.5, 29.4, 29.8], boss: 21990, mid: [1650, 5720], par: 610 },
+    { hp: [5.05, 5.05, 5.05, 6.19, 6.88, 7.25, 10.2, 14.2, 16.3, 17.4, 20.8, 23.9, 31.6, 42, 55, 67.9], boss: 62840, mid: [1510, 6910], par: 715 },
+    { hp: [4.17, 4.17, 4.17, 4.17, 5.62, 7.86, 10.4, 12.3, 13.4, 13.4, 13.4, 13.4, 14.7, 20.6, 28.8, 33.8, 33.8, 40.8], boss: 49620, mid: [1590, 4350], par: 720 }
+  ],
+  energy: [
+    { hp: [3.1, 3.1, 3.1, 3.1, 3.1, 3.13, 3.74, 4.68], boss: 1870, mid: [620, 990], par: 305 },
+    { hp: [2.6, 2.62, 2.67, 2.79, 3.58, 4.78, 6.48, 8.82, 11.3, 12.9], boss: 7700, mid: [770, 1230], par: 450 },
+    { hp: [4.6, 4.6, 5.38, 7.53, 9.46, 12.1, 13.8, 14.4, 17.8, 23.8, 29.7, 33.6], boss: 24210, mid: [2420, 3030], par: 580 },
+    { hp: [3.66, 3.76, 3.87, 3.91, 4.72, 5.76, 7.74, 9.76, 13.4, 15.8, 17.4, 21, 24.9, 27.6], boss: 22720, mid: [980, 5260], par: 610 },
+    { hp: [3.22, 3.64, 4.63, 5.74, 6.37, 7.67, 10.1, 11.7, 12.1, 14.3, 15.9, 19.6, 24.2, 27.3, 30.8, 33.2], boss: 31440, mid: [1550, 5170], par: 725 },
+    { hp: [2.98, 3.33, 4.66, 6.27, 7.14, 8, 9.72, 12.7, 15, 15.2, 18.2, 25.5, 31.4, 33.6, 34.7, 35.6, 36.8, 41.7], boss: 39210, mid: [1720, 8770], par: 815 }
+  ],
+  environment: [
+    { hp: [2.36, 2.36, 2.57, 2.68, 2.98, 3.16, 3.38, 3.4], boss: 990, mid: [600, 950], par: 300 },
+    { hp: [1.84, 1.94, 2.08, 2.15, 2.16, 2.3, 2.99, 4.14, 5.48, 6.45], boss: 3610, mid: [430, 690], par: 360 },
+    { hp: [3.62, 3.76, 3.98, 3.98, 3.98, 4.93, 5.72, 5.9, 7.16, 7.9, 8.02, 9.8], boss: 7060, mid: [990, 1270], par: 465 },
+    { hp: [4.73, 4.73, 5.38, 5.86, 5.86, 5.86, 6.69, 7.79, 10.9, 15.3, 21.4, 25.6, 31.4, 36.5], boss: 32120, mid: [1170, 4880], par: 580 },
+    { hp: [4.9, 4.9, 5.84, 7.07, 7.35, 7.82, 7.95, 8.5, 9.37, 13.1, 17.1, 18.7, 22.2, 24.5, 29.4, 35.9], boss: 36360, mid: [1520, 5320], par: 680 },
+    { hp: [4.83, 4.83, 5.77, 6.8, 7.47, 7.87, 8.39, 9.95, 13.3, 17.6, 21.2, 22.8, 22.8, 22.8, 23.3, 30.9, 40.9, 47], boss: 58280, mid: [1630, 7550], par: 780 }
+  ],
+  geography: [
+    { hp: [2.4, 2.4, 2.98, 3.58, 3.64, 3.64, 3.85, 4.66], boss: 1680, mid: [730, 1170], par: 265 },
+    { hp: [1.9, 1.9, 2.49, 3.16, 3.38, 3.54, 4.96, 6.95, 9.11, 10.2], boss: 4280, mid: [700, 1120], par: 345 },
+    { hp: [3.51, 3.51, 4.16, 4.91, 5.4, 6.16, 6.47, 6.47, 6.47, 6.47, 8.78, 11.2], boss: 6290, mid: [1320, 1850], par: 415 },
+    { hp: [5.05, 5.16, 6.22, 7.75, 7.75, 7.75, 7.75, 7.75, 9.86, 11.7, 12.7, 16.8, 21.9, 27.9], boss: 17880, mid: [1550, 3740], par: 670 },
+    { hp: [4.18, 4.18, 5.85, 8.05, 9.56, 10.1, 10.3, 12.6, 15, 16.2, 16.5, 17.1, 18.5, 18.5, 18.5, 21.7], boss: 21700, mid: [2160, 5650], par: 755 },
+    { hp: [4.5, 4.76, 6.59, 8.81, 10.1, 10.3, 11, 13.9, 17.2, 18.7, 21.2, 21.2, 21.2, 21.2, 21.2, 21.2, 26.8, 35.5], boss: 38450, mid: [2070, 6810], par: 865 }
+  ],
+  biology: [
+    { hp: [0.74, 1.04, 1.45, 1.99, 2.15, 2.17, 2.48, 2.69], boss: 1080, mid: [430, 690], par: 235 },
+    { hp: [1.61, 1.75, 1.84, 2.14, 2.34, 2.44, 2.77, 3.69, 5.07, 6.32], boss: 3540, mid: [470, 750], par: 350 },
+    { hp: [2.43, 2.43, 2.43, 2.89, 3.18, 3.35, 3.52, 3.86, 5.4, 7.56, 10.4, 11.9], boss: 7790, mid: [670, 1030], par: 440 },
+    { hp: [0.82, 0.82, 0.82, 1.05, 1.24, 1.4, 1.68, 2.02, 2.8, 3.78, 5.08, 6.98, 9.31, 11.2], boss: 7170, mid: [250, 1210], par: 435 },
+    { hp: [0.68, 0.68, 0.68, 0.69, 0.72, 0.75, 0.8, 1.06, 1.48, 2.07, 2.91, 3.97, 5, 5.71, 6.47, 7.42], boss: 6010, mid: [160, 990], par: 510 },
+    { hp: [0.71, 0.71, 0.71, 0.71, 0.73, 0.75, 0.82, 1.14, 1.59, 2.12, 2.8, 3.91, 5.46, 7.65, 10.7, 13.2, 14.7, 16.8], boss: 20830, mid: [150, 1290], par: 650 }
+  ],
+  technology: [
+    { hp: [2.16, 2.34, 2.82, 3.16, 3.34, 3.53, 3.74, 4.15], boss: 1490, mid: [670, 1070], par: 285 },
+    { hp: [1.93, 1.93, 2.4, 2.6, 2.6, 2.6, 2.88, 4.04, 5.44, 6.35], boss: 3560, mid: [520, 830], par: 335 },
+    { hp: [2.88, 2.92, 3.06, 3.06, 3.06, 3.77, 4.58, 4.84, 5.11, 5.26, 7.14, 9.11], boss: 6560, mid: [750, 980], par: 440 },
+    { hp: [6.95, 7.68, 8.75, 9.89, 10.7, 11.2, 11.2, 11.2, 11.2, 11.5, 14.2, 18.5, 22.9, 25.4], boss: 22500, mid: [2160, 3710], par: 570 },
+    { hp: [8.15, 8.15, 10.4, 13.4, 15.1, 15.1, 15.1, 16.7, 17.4, 18.2, 21.5, 25.5, 25.5, 25.5, 25.5, 25.5], boss: 25130, mid: [2860, 6510], par: 690 },
+    { hp: [8.78, 8.9, 11.5, 15.2, 17.2, 17.2, 17.2, 21.5, 26.3, 29.5, 33, 38.6, 41.8, 41.8, 41.8, 47.8, 47.8, 47.8], boss: 54380, mid: [3250, 11690], par: 780 }
+  ]
+};
+/*TUNE-END*/
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const stageCache = {};
+function makeStage(ii, s) {
+  const key = ii + ':' + s; if (stageCache[key]) return stageCache[key];
+  const isl = ISLANDS[ii], R = ROUNDS[s], rng = mulberry(ii * 977 + s * 131 + 7), home = isl.id === 'home';
+  const m = home ? isl.maps[s] : isl.maps[s < 3 ? 0 : 1];
+  const lay = layoutOf(m.layout, m.mirror);
+  const pool = home ? isl.pools[s] : ['mouse', ...isl.foes.slice(0, Math.min(4, 2 + s))];
+  const mids = MID_AT[s], nPaths = lay.paths.length;
+  // a short road gives cats less time, so it gets fewer foes
+  const plen = P => P.reduce((a, p, i) => i ? a + Math.hypot(p[0] - P[i - 1][0], p[1] - P[i - 1][1]) : 0, 0);
+  const lenK = Math.max(0.6, Math.min(1.12, Math.pow(lay.paths.reduce((a, P) => a + plen(P), 0) / nPaths / 2300, 0.9)));
+  const bossType = home ? isl.bosses[s] : (s === 0 ? isl.mid : isl.boss);
+  const midType = r => { const i = mids.indexOf(r); if (i === 0) return isl.mid; return home ? isl.bosses[Math.max(0, s - 2)] : CAMEOS[(ii + s) % CAMEOS.length]; };
+  // special rounds
+  const free = []; for (let r = 2; r < R - 1; r++) if (!mids.includes(r)) free.push(r);
+  const take = n => { const out = []; for (let i = 0; i < n && free.length; i++) out.push(free.splice((rng() * free.length) | 0, 1)[0]); return out; };
+  const hazN = home && s === 0 ? 0 : HAZ_N[s];
+  const hazRounds = {}; take(hazN).forEach((r, i) => hazRounds[r] = isl.hazards[(i + s + ii) % isl.hazards.length]);
+  const scRounds = lay.tunnels.length ? take(SC_N[s]) : [];
+  const quizRound = free.length ? free[(free.length * 0.4) | 0] : 3;
+  const goldRounds = [Math.max(2, Math.round(R * 0.3))]; if (R >= 12) goldRounds.push(Math.round(R * 0.7));
+  const seen = new Set(['mouse']);
+  const gapOf = (t, n, k = 1) => Math.min(Math.max(0.36, Math.min(2.2, 46 / FOES[t].speed)) * k, 17 / n);
+  const grp = (t, bud, o = {}) => { const n = Math.max(1, Math.min(o.max || 30, Math.round(bud / FOES[t].w))); return { type: t, n, gap: +gapOf(t, n, o.k || 1).toFixed(2), path: o.path || 'a', sync: !!o.sync }; };
+  const rounds = [];
+  for (let r = 0; r < R; r++) {
+    const prog = r / (R - 1);
+    const nT = Math.max(1, Math.min(pool.length, 1 + Math.floor(prog * pool.length / 0.55)));
+    const avail = pool.slice(0, nT), bud = (BUD0[s] + BUDG[s] * r) * lenK;
+    const fresh = avail.filter(t => !seen.has(t));
+    const pk = () => avail[(rng() * avail.length) | 0];
+    let g = [];
+    if (r === R - 1) {
+      g = [grp(avail[avail.length - 1], bud * 0.3), grp(pk(), bud * 0.25), { boss: bossType, type: bossType, n: 1, gap: 0, path: '0' }];
+    } else if (mids.includes(r)) {
+      const mt = midType(r);
+      g = [grp(pk(), bud * 0.4), { boss: mt, type: mt, n: 1, gap: 0, path: nPaths > 1 ? String(r % nPaths) : '0', mid: true }, grp(pk(), bud * 0.3)];
+    } else if (fresh.length) {
+      const t = fresh[0];
+      g = [grp(t, bud * 0.55)]; if (bud > 8) g.push(grp(avail[0], bud * 0.35));
+    } else {
+      const pat = ['mix', 'line', 'rush', 'sandwich', 'tank', nPaths > 1 ? 'pincer' : 'mix', 'air'][(r + ((rng() * 3) | 0)) % 7];
+      const a = pk(); let b = pk(); if (b === a && avail.length > 1) b = avail[(avail.indexOf(a) + 1) % avail.length];
+      const fast = avail.slice().sort((x, y) => FOES[y].speed - FOES[x].speed)[0], tough = avail.slice().sort((x, y) => FOES[y].w - FOES[x].w)[0];
+      const flyer = avail.find(t => FOES[t].fly || FOES[t].balloon);
+      if (pat === 'line') g = [grp(a, bud)];
+      else if (pat === 'rush') g = [grp(fast, bud * 0.95, { k: 0.6 })];
+      else if (pat === 'sandwich') g = [grp(a, bud * 0.35), grp(b, bud * 0.35), grp(a, bud * 0.3)];
+      else if (pat === 'tank') g = [grp(tough, bud * 0.6, { k: 1.2 }), grp(fast, bud * 0.4, { k: 0.7 })];
+      else if (pat === 'pincer') g = [grp(a, bud * 0.5, { path: '0' }), grp(b, bud * 0.5, { path: '1', sync: true })];
+      else if (pat === 'air' && flyer) g = [grp(flyer, bud * 0.6), grp(a === flyer ? b : a, bud * 0.4)];
+      else g = [grp(a, bud * 0.5), grp(b, bud * 0.5)];
+    }
+    g.forEach(x => seen.add(x.type));
+    if (goldRounds.includes(r) && r !== R - 1) g.splice(1, 0, { type: 'gold', n: 1, gap: 1, path: 'a' });
+    rounds.push(g);
+  }
+  let par = 45;
+  rounds.forEach(g => { let t = 0.4, prev = 0.4; g.forEach(x => { const st = x.sync ? prev : t; prev = st; t = Math.max(t, st + x.n * x.gap + 1.3); }); par += t + 13; });
+  const st = { ii, s, isl, id: isl.id + '-' + (s + 1), name: m.name, cefr: CEFR[s], map: m.map, music: m.music || isl.music, ambient: m.ambient, coins: START_COINS[s], hearts: 20,
+    paths: lay.paths, pads: lay.pads, tunnels: lay.tunnels, rounds, mids, hazRounds, scRounds, quizRound, par: Math.round(par / 5) * 5, boss: bossType, mid: mids.length ? isl.mid : null, pool };
+  const T = (TUNE[isl.id] || [])[s] || {};
+  st.hpr = T.hp && T.hp.length === R ? T.hp : rounds.map((_, r) => +(HPM[s] * Math.pow(1.15, r)).toFixed(2));
+  st.bossHp = T.boss || FINAL_HP[s];
+  st.midHp = T.mid || [FINAL_HP[s] * 0.3, FINAL_HP[s] * 0.42];
+  if (T.par) st.par = T.par;
+  return (stageCache[key] = st);
+}
+
+const TWISTS = [
+  { id: 'speedy', name: 'Speedy Feet!', icon: '💨', line: 'Faster foes. +50% coins.' },
+  { id: 'party', name: 'Party Round!', icon: '🎉', line: 'Tougher foes. Double coins!' },
+  { id: 'sleepy', name: 'Sleepy Round', icon: '😴', line: 'Foes are slow today.' },
+  { id: 'giant', name: 'Big Ones!', icon: '🐘', line: 'Fewer, bigger foes.' }
+];
+const QUIPS = ['Meow-velous!', 'Purr-fect!', 'Hiss!', 'Paws off!', 'Yarn-tastic!', 'Mrrrow!', 'Cat-tastic!', 'Nya!'];
+
+/* Mentor lines (short: about 8 words) */
+const MOCHI = {
+  hello: 'Mice want our café cakes!', tapPad: 'Tap the glowing spot!', pickArcher: 'Pick Yarn Archer!', confirm: 'Tap again to build!',
+  flag: 'Tap the flag to start!', coins: 'Yay! Foes drop fish coins.', guards: 'Kitten Guards block the road!', pickGuard: 'Pick Kitten Guards!',
+  another: 'Now buy one more Archer!', drag: 'Drag one Archer onto its twin!', merged: 'Two twins make one stronger cat!', go: 'Tap the flag. You’ve got this!',
+  gold: 'Golden mouse! Catch it!', meteor: 'Tap Meteor, then tap the road!', hero: 'Tap the Captain, then tap the road.', nap: 'Nap Time puts foes to sleep!',
+  gift: 'A gift! Tap it!', merge4: 'Merge ★★★ twins for Mastery!',
+  buy: 'You have coins! Tap a spot to buy a cat.', merge: 'Twins! Drag one onto the other.', train: 'No free spots? Tap a cat, then ⬆️.',
+  move: 'Drag a cat to an empty spot to move it.', bell: 'Bell Cat cheers up its nearest cats!', early: 'Feeling brave? Start early for bonus coins!',
+  shortcut: 'Shortcut open! 1 in 3 foes sneak through!', shortcut2: 'Watch the shortcut this round!', hazard: 'Answer right to stop the danger!',
+  wrong: 'Oops! Wrong answers help the mice.', mid: 'A mid-boss! Save a skill for it.', shrew: 'It dug under! It pops up soon.', skill: 'Your skills take time to recharge.',
+  quiz: 'Pop quiz! Answer for coins.', stars: 'Three goals, three stars!', team: 'Pick 5 cats for this game.'
+};
