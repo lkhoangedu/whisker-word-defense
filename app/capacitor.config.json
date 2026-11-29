@@ -1,0 +1,12 @@
+{
+  "appId": "dev.tangerinenails.whiskerword",
+  "appName": "Whisker Word",
+  "webDir": "www",
+  "backgroundColor": "#2b2440",
+  "ios": { "contentInset": "never", "scrollEnabled": false, "allowsLinkPreview": false },
+  "android": { "allowMixedContent": false, "captureInput": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#2b2440", "showSpinner": false },
+    "SystemBars": { "hidden": true, "initialViewportFitValueHint": "cover" }
+  }
+}

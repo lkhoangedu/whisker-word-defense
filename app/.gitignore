@@ -1,0 +1,7 @@
+node_modules/
+www/
+ios/build/
+upload/
+*.jks
+*.keystore
+store/screenshots/

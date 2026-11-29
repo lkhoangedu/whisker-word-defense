@@ -1,0 +1,10 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Whisker Word</string>
+    <string name="title_activity_main">Whisker Word</string>
+    <string name="package_name">dev.tangerinenails.whiskerword</string>
+    <string name="custom_url_scheme">dev.tangerinenails.whiskerword</string>
+    <!-- AdMob → Apps → Whisker Word Defense (Android) → App ID -->
+    <string name="admob_app_id">ca-app-pub-7533994889112353~3282917574</string>
+    <color name="game_background">#2b2440</color>
+</resources>
